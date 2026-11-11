@@ -35,7 +35,7 @@ deactivate () {
 # unset irrelevant variables
 deactivate nondestructive
 
-VIRTUAL_ENV="D:\MOR-TECHNO PROJECT\MOR-TECHNO-PROJECT\backend\.venv"
+VIRTUAL_ENV="D:\MOR-TECHNO PROJECT - Copy\MOR-TECHNO-PROJECT\backend\.venv"
 export VIRTUAL_ENV
 
 _OLD_VIRTUAL_PATH="$PATH"

@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 from .config import settings
-from .database import (
+from .sqlite import (
     get_connection,
     hash_password,
     initialize_database,
@@ -25,7 +25,7 @@ from .database import (
     to_local_iso,
 )
 from .gemini_client import GeminiNotConfiguredError, analyze_image
-from .schemas import (
+from .supabase import (
     AnalyzeFromCameraRequest,
     AssignmentCreate,
     EmployeeCreate,

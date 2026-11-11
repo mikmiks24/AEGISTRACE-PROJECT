@@ -141,6 +141,13 @@ The response includes `database_backend` and `supabase_configured`.
 
 ## Main API routes
 
+The dashboard's **Export record** and **Export log** actions download Excel
+workbooks (`.xlsx`) from live API data. Inspection exports include the saved
+inspection fields and honor the inspection search; terminal exports honor the
+active received/released tab and its filters. The terminal table stores current
+status only, so terminal exports are current-status reports, not a receive/release
+event history.
+
 ### System
 
 | Method | Route | Purpose |

@@ -2457,11 +2457,13 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
     var PAGE_SIZE = 5;
     var dismissedIssues = new Set();
     var chartInstances = {};
+    var backendDataLoaded = false;
+    var liveExportData = { inspections: [], terminals: [] };
     var tableState = {
       receive: { sort: "datetime", dir: -1, page: 1 },
       release: { sort: "datetime", dir: -1, page: 1 },
@@ -2838,12 +2840,14 @@
     if (!bar || !countEl) return;
     countEl.textContent = set.size;
     bar.classList.toggle("show", set.size > 0);
+    var headerExport = document.getElementById(kind + "BulkExport");
+    if (headerExport) headerExport.style.display = set.size > 0 ? "" : "none";
   }
 
   function bulkActionReceive(action) {
     if (!bulkSelected.receive.size) return;
     if (action === "export") {
-      showToast("success", "Export started", bulkSelected.receive.size + " receive records exported (demo).");
+      if (!exportSelectedTerminalRows("receive")) return;
     } else {
       showToast("success", "Approved", bulkSelected.receive.size + " terminals marked approved (demo).");
     }
@@ -2855,7 +2859,7 @@
   function bulkActionRelease(action) {
     if (!bulkSelected.release.size) return;
     if (action === "export") {
-      showToast("success", "Export started", bulkSelected.release.size + " release records exported (demo).");
+      if (!exportSelectedTerminalRows("release")) return;
     } else {
       showToast("success", "Re-routed", bulkSelected.release.size + " terminals sent for re-routing (demo).");
     }
@@ -3449,27 +3453,93 @@
   function populateHistoryFilters() {
     var modelSel = document.getElementById("historyModelFilter");
     var staffSel = document.getElementById("historyStaffFilter");
-    if (!modelSel || modelSel.dataset.ready) return;
+    if (!modelSel || !staffSel) return;
+    var selectedModel = modelSel.value;
+    var selectedStaff = staffSel.value;
     var models = {}, staff = {};
-    DEMO.receives.forEach(function (r) { models[r.model] = 1; staff[r.staff] = 1; });
-    DEMO.releases.forEach(function (r) { models[r.model] = 1; staff[r.staff] = 1; });
-    Object.keys(models).sort().forEach(function (m) {
-      modelSel.innerHTML += '<option value="' + m + '">' + m + "</option>";
+    var source = backendDataLoaded
+      ? liveExportData.terminals.map(function (record) {
+          return { model: record.terminal_model, staff: record.last_handled_by };
+        })
+      : DEMO.receives.concat(DEMO.releases);
+    source.forEach(function (record) {
+      if (record.model) models[record.model] = 1;
+      if (record.staff) staff[record.staff] = 1;
     });
-    Object.keys(staff).sort().forEach(function (s) {
-      staffSel.innerHTML += '<option value="' + s + '">' + s + "</option>";
+    modelSel.innerHTML = '<option value="">All models</option>';
+    staffSel.innerHTML = '<option value="">All staff</option>';
+    Object.keys(models).sort().forEach(function (value) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      modelSel.appendChild(option);
     });
-    modelSel.dataset.ready = "1";
+    Object.keys(staff).sort().forEach(function (value) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      staffSel.appendChild(option);
+    });
+    if (models[selectedModel]) modelSel.value = selectedModel;
+    if (staff[selectedStaff]) staffSel.value = selectedStaff;
   }
 
-    function exportInspectionLog() {
-      var table = document.getElementById("inspectionTable");
-      if (!table || !table.querySelector("tbody")) {
-        alert("No inspection data to export.");
-        return;
+    function exportWorkbook(rows, sheetName, filename, successMessage) {
+      if (!backendDataLoaded) {
+        showToast("error", "Export unavailable", "Connect to the backend and wait for live records to load before exporting.");
+        return false;
       }
-      var wb = XLSX.utils.table_to_book(table);
-      XLSX.writeFile(wb, "inspection_log_" + new Date().getTime() + ".xlsx");
+      if (typeof XLSX === "undefined") {
+        showToast("error", "Export unavailable", "The Excel workbook library did not load. Check your internet connection and try again.");
+        return false;
+      }
+      if (!rows.length) {
+        showToast("warn", "Nothing to export", "No live records match the current selection or filters.");
+        return false;
+      }
+
+      try {
+        var workbook = XLSX.utils.book_new();
+        var worksheet = XLSX.utils.json_to_sheet(rows);
+        worksheet["!cols"] = Object.keys(rows[0]).map(function (key) {
+          var maxLength = rows.reduce(function (max, row) {
+            return Math.max(max, String(row[key] == null ? "" : row[key]).length);
+          }, key.length);
+          return { wch: Math.min(Math.max(maxLength + 2, 12), 42) };
+        });
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+        XLSX.writeFile(workbook, filename + "_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+        showToast("success", "Excel export ready", successMessage);
+        return true;
+      } catch (error) {
+        console.error("Excel export failed:", error);
+        showToast("error", "Export failed", "The Excel file could not be created. See the browser console for details.");
+        return false;
+      }
+    }
+
+    function exportInspectionLog() {
+      var search = (document.getElementById("inspectionSearch") || {}).value || "";
+      search = search.trim().toLowerCase();
+      var records = liveExportData.inspections
+        .filter(function (record) {
+          var dateSearch = fmtDateTimeParts(record.inspected_at || record.created_at).search;
+          return !search || [
+            record.serial_number, record.terminal_model, record.inspected_by, dateSearch
+          ].join(" ").toLowerCase().indexOf(search) !== -1;
+        })
+        .map(function (record) {
+          return {
+            "Serial": record.serial_number,
+            "Model": record.terminal_model,
+            "Process": record.inspection_task,
+            "Inspected by": record.inspected_by,
+            "Outcome": record.remarks,
+            "Inspected at": record.inspected_at,
+            "Evidence": record.evidence_path
+          };
+        });
+      exportWorkbook(records, "Inspections", "inspection_records", records.length + " live inspection records exported.");
     }
 
     function openTerminalTrace(serial) {
@@ -3493,17 +3563,74 @@
     }
 
     function exportTerminalHistory() {
-      var receivedTable = document.getElementById("receivedTable");
-      var releasedTable = document.getElementById("releasedTable");
-      var activeTable = receivedTable.style.display !== "none" ? receivedTable : releasedTable;
+      var isReceiving = document.getElementById("receivedTable").style.display !== "none";
+      var model = (document.getElementById("historyModelFilter") || {}).value || "";
+      var staff = (document.getElementById("historyStaffFilter") || {}).value || "";
+      var query = ((document.getElementById("historySearch") || {}).value || "").trim().toLowerCase();
+      var fromDate = (document.getElementById("historyDateFrom") || {}).value || "";
+      var toDate = (document.getElementById("historyDateTo") || {}).value || "";
+      var receivingStatuses = ["in queue", "received"];
+      var records = liveExportData.terminals.filter(function (record) {
+        var status = String(record.status || "").toLowerCase();
+        var station = String(record.current_station || "").toLowerCase();
+        var matchesType = isReceiving
+          ? receivingStatuses.indexOf(status) !== -1 || station === "receiving"
+          : status === "released" || station === "release";
+        var updatedDate = String(record.updated_at || "").slice(0, 10);
+        var dateSearch = fmtDateTimeParts(record.updated_at).search;
+        var searchBlob = [
+          record.serial_number, record.terminal_model, record.last_handled_by, dateSearch
+        ].join(" ").toLowerCase();
+        return matchesType &&
+          (!model || record.terminal_model === model) &&
+          (!staff || record.last_handled_by === staff) &&
+          (!query || searchBlob.indexOf(query) !== -1) &&
+          (!fromDate || !updatedDate || updatedDate >= fromDate) &&
+          (!toDate || !updatedDate || updatedDate <= toDate);
+      }).map(function (record) {
+        return {
+          "Serial": record.serial_number,
+          "Model": record.terminal_model,
+          "Brand": record.brand,
+          "Last handled by": record.last_handled_by,
+          "Status": record.status,
+          "Current station": record.current_station,
+          "Last updated": record.updated_at
+        };
+      });
+      var type = isReceiving ? "received" : "released";
+      exportWorkbook(records, "Terminal status", "terminal_" + type + "_status",
+        records.length + " live current-status terminal records exported. The backend does not keep a separate receive/release event history.");
+    }
 
-      if (!activeTable || !activeTable.querySelector("tbody")) {
-        alert("No data to export.");
-        return;
+    function exportSelectedTerminalRows(kind) {
+      if (!backendDataLoaded) {
+        showToast("error", "Export unavailable", "Connect to the backend and wait for live records to load before exporting.");
+        return false;
       }
-
-      var wb = XLSX.utils.table_to_book(activeTable);
-      XLSX.writeFile(wb, "terminal_history_" + new Date().getTime() + ".xlsx");
+      var selected = bulkSelected[kind];
+      var isReceiving = kind === "receive";
+      var receivingStatuses = ["in queue", "received"];
+      var records = liveExportData.terminals.filter(function (record) {
+        var status = String(record.status || "").toLowerCase();
+        var station = String(record.current_station || "").toLowerCase();
+        var matchesType = isReceiving
+          ? receivingStatuses.indexOf(status) !== -1 || station === "receiving"
+          : status === "released" || station === "release";
+        return matchesType && selected.has(record.serial_number);
+      }).map(function (record) {
+        return {
+          "Serial": record.serial_number,
+          "Model": record.terminal_model,
+          "Brand": record.brand,
+          "Last handled by": record.last_handled_by,
+          "Status": record.status,
+          "Current station": record.current_station,
+          "Last updated": record.updated_at
+        };
+      });
+      return exportWorkbook(records, "Terminal status", "selected_" + kind + "_terminals",
+        records.length + " selected live current-status terminal records exported.");
     }
 
     function login() {
@@ -3552,6 +3679,7 @@
     window.applyHistoryModelFilter = applyHistoryModelFilter;
     window.closeReassignModal = closeReassignModal;
     window.confirmReassign = confirmReassign;
+    document.getElementById("receiveBulkExport").onclick = function () { bulkActionReceive("export"); };
 
     var API_BASE = localStorage.getItem("ecs-backend-api") || "http://127.0.0.1:8000";
 
@@ -3570,11 +3698,28 @@
     async function fetchDashboardData() {
       try {
         const [dashRes, insRes, empRes, termRes] = await Promise.all([
-          fetch(API_BASE + "/api/dashboard").then(r => r.json()),
-          fetch(API_BASE + "/api/inspection-records").then(r => r.json()),
-          fetch(API_BASE + "/api/employees").then(r => r.json()),
-          fetch(API_BASE + "/api/terminals").then(r => r.json())
+          fetch(API_BASE + "/api/dashboard").then(function (response) {
+            if (!response.ok) throw new Error("Dashboard request failed with HTTP " + response.status);
+            return response.json();
+          }),
+          fetch(API_BASE + "/api/inspection-records").then(function (response) {
+            if (!response.ok) throw new Error("Inspection request failed with HTTP " + response.status);
+            return response.json();
+          }),
+          fetch(API_BASE + "/api/employees").then(function (response) {
+            if (!response.ok) throw new Error("Employee request failed with HTTP " + response.status);
+            return response.json();
+          }),
+          fetch(API_BASE + "/api/terminals").then(function (response) {
+            if (!response.ok) throw new Error("Terminal request failed with HTTP " + response.status);
+            return response.json();
+          })
         ]);
+        if (!Array.isArray(insRes) || !Array.isArray(termRes)) {
+          throw new Error("Backend returned invalid inspection or terminal data.");
+        }
+        liveExportData = { inspections: insRes, terminals: termRes };
+        backendDataLoaded = true;
         const recRes = termRes
           .filter(t => ["In Queue", "Received"].includes(t.status) || t.current_station === "Receiving")
           .map(t => ({
@@ -3786,6 +3931,8 @@
         renderHistoryTables();
         try { initCharts(); } catch (err) { console.warn("Charts skipped:", err); }
       } catch (err) {
+        backendDataLoaded = false;
+        liveExportData = { inspections: [], terminals: [] };
         console.error("Error fetching live backend data:", err);
         renderDashboard();
         renderReceiveTable();
