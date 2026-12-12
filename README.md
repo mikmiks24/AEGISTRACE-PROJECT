@@ -199,6 +199,55 @@ docker stop mor-techno
 
 Restart it with the same Docker run command. Docker also automatically exposes a health check based on `/api/health`.
 
+## Publish a live demo from GitHub
+
+GitHub stores the project source; it does not run this FastAPI application. To share the complete dashboard, deploy the Docker app from GitHub using a Docker-compatible host, such as Render.
+
+### 1. Push the project to GitHub
+
+Create a GitHub repository, then run these commands from the project root in PowerShell. Replace the URL with your repository URL:
+
+```powershell
+git init
+git add .
+git status
+```
+
+Review the staged file list before committing. Do not stage or upload `backend/.env`, which contains private configuration and API keys. The `.gitignore` excludes it, along with virtual environments, generated scan images, and local model weights.
+
+```powershell
+git commit -m "Prepare project for deployment"
+git branch -M main
+git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
+git push -u origin main
+```
+
+### 2. Deploy the GitHub repository
+
+In your hosting provider:
+
+1. Create a new **Web Service** from your GitHub repository.
+2. Select **Docker** as the runtime and use the root `Dockerfile`.
+3. Configure the service to listen on port `8000` if the provider asks for a port. The container also respects the provider's `PORT` environment variable.
+4. Add a persistent disk mounted at `/app/backend/data` so the SQLite database remains available after restarts.
+5. Add environment variables in the host's dashboard; do not put secrets in GitHub:
+
+   ```env
+   DATABASE_BACKEND=sqlite
+   SUPABASE_DB_URL=
+   TMS_DATABASE_PATH=/app/backend/data/tms.db
+   TMS_EVIDENCE_DIR=/app/backend/data/evidence
+   TMS_ADMIN_USERNAME=admin
+   TMS_ADMIN_PASSWORD=use-a-unique-strong-password
+   ```
+
+   Add `GEMINI_API_KEY` only if the demo needs AI image analysis.
+6. Deploy, then share the dashboard URL ending in `/dashboard`. Check `/api/health` if the app does not load.
+
+### Public demo safety
+
+This prototype's record-management and backup/restore APIs are not protected by authentication. Use a separate demo deployment with no real employee, customer, or operational data, and expect visitors to be able to change or delete demo records. Do not use production API keys or database credentials. For sensitive data, add authentication and authorization before sharing the app publicly.
+
 ### Running the server on another computer or an ESP32 network
 
 If the browser or ESP32 device is on another computer or device, start the server with `0.0.0.0` as shown above, and find the server computer's Wi-Fi IP address:
