@@ -1996,6 +1996,10 @@
         <span class="nav-icon-wrap"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
         Inspections
       </a>
+      <a class="nav-item" data-target="manage">
+        <span class="nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="11" cy="19" r="1"/></svg></span>
+        Records & Reports
+      </a>
     </nav>
 
     <div class="user-profile">
@@ -2418,6 +2422,153 @@
       </div>
 </section>
 
+<section class="view-section" id="view-manage">
+  <div class="page-header compact">
+    <h1>Records & Reports</h1>
+    <p>Manage saved terminals, assigned tasks, inspections, and transaction history.</p>
+  </div>
+
+  <!-- EMPLOYEE MANAGEMENT -->
+  <div class="card">
+    <div class="card-header"><h2>Register Employee</h2></div>
+    <form id="employeeCreateForm" style="display:flex;flex-wrap:wrap;gap:10px;padding:16px;align-items:center">
+      <input name="name" aria-label="Full name" placeholder="Full name *" required style="flex:1;min-width:140px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <select name="role" aria-label="Role" style="flex:1;min-width:120px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">
+        <option value="staff">Staff</option>
+        <option value="technician">Technician</option>
+        <option value="supervisor">Supervisor</option>
+        <option value="admin">Admin</option>
+      </select>
+      <input name="rfid_uid" aria-label="RFID UID" placeholder="RFID UID *" required style="flex:1;min-width:120px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <input name="username" aria-label="Username" placeholder="Username (optional)" style="flex:1;min-width:120px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <input name="password" type="password" aria-label="Password" placeholder="Password (optional)" style="flex:1;min-width:120px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem;cursor:pointer;white-space:nowrap">
+        <input name="active" type="checkbox" checked style="accent-color:var(--primary);width:16px;height:16px"> Active
+      </label>
+      <button class="btn-primary" type="submit" style="min-height:38px;padding:0 18px">+ Add Employee</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Employee Directory</h2>
+      <input id="manageEmployeeSearch" class="search-box" type="search" placeholder="Search employees by name, role, RFID...">
+    </div>
+    <div class="table-container"><table class="data-table">
+      <thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Username</th><th>RFID UID</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="manage-employee-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <!-- PRODUCT / TERMINAL MANAGEMENT -->
+  <div class="card">
+    <div class="card-header"><h2>Register Product / Terminal</h2></div>
+    <form id="terminalCreateForm" style="display:flex;flex-wrap:wrap;gap:10px;padding:16px;align-items:center">
+      <input name="serial_number" aria-label="Serial number" placeholder="Serial number *" required style="flex:1;min-width:130px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <input name="terminal_model" aria-label="Terminal model" placeholder="Model (e.g. A920) *" required style="flex:1;min-width:130px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <input name="brand" aria-label="Brand" placeholder="Brand (e.g. PAX) *" required style="flex:1;min-width:110px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <select name="status" aria-label="Status" style="flex:1;min-width:110px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">
+        <option value="In Queue">In Queue</option>
+        <option value="Inspecting">Inspecting</option>
+        <option value="Inspection">Inspection</option>
+        <option value="Received">Received</option>
+        <option value="Released">Released</option>
+        <option value="Defect">Defect</option>
+        <option value="Missing">Missing</option>
+      </select>
+      <input name="current_station" aria-label="Current station" placeholder="Station (optional)" style="flex:1;min-width:110px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <input name="last_handled_by" aria-label="Last handled by" placeholder="Last handled by (optional)" style="flex:1;min-width:130px;padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <button class="btn-primary" type="submit" style="min-height:38px;padding:0 18px">+ Add Product</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Product / Terminal Records</h2>
+      <input id="manageTerminalSearch" class="search-box" type="search" placeholder="Search terminals by serial, model, brand...">
+    </div>
+    <div class="table-container"><table class="data-table">
+      <thead><tr><th>Serial</th><th>Model</th><th>Brand</th><th>Status</th><th>Station</th><th>Last handled by</th><th>Actions</th></tr></thead>
+      <tbody id="manage-terminal-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>Create task assignment</h2></div>
+    <form id="assignmentCreateForm" style="display:flex;flex-wrap:wrap;gap:10px;padding:16px">
+      <input name="serial_number" aria-label="Serial number" placeholder="Serial number" required>
+      <input name="terminal_model" aria-label="Terminal model" placeholder="Terminal model" required>
+      <input name="brand" aria-label="Brand" placeholder="Brand" required>
+      <input name="assigned_staff" aria-label="Assigned staff" placeholder="Assigned staff" required>
+      <input name="task_name" aria-label="Task name" placeholder="Task name" required>
+      <input name="status" aria-label="Assignment status" placeholder="Status" value="Ongoing" required>
+      <button class="btn-primary" type="submit">Create assignment</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Task assignments</h2>
+      <input id="manageAssignmentSearch" class="search-box" type="search" placeholder="Search assignments">
+    </div>
+    <div class="table-container"><table class="data-table">
+      <thead><tr><th>ID</th><th>Serial</th><th>Task</th><th>Assigned staff</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="manage-assignment-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Transaction history</h2>
+      <input id="manageTransactionSearch" class="search-box" type="search" placeholder="Search transactions">
+    </div>
+    <div class="table-container"><table class="data-table">
+      <thead><tr><th>ID</th><th>Serial</th><th>Task</th><th>Staff</th><th>Remarks</th><th>Completed</th><th>Actions</th></tr></thead>
+      <tbody id="manage-transaction-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Inspection records</h2>
+      <input id="manageInspectionSearch" class="search-box" type="search" placeholder="Search inspections">
+    </div>
+    <div class="table-container"><table class="data-table">
+      <thead><tr><th>ID</th><th>Serial</th><th>Inspection</th><th>Inspector</th><th>Outcome</th><th>Inspected at</th><th>Actions</th></tr></thead>
+      <tbody id="manage-inspection-tbody"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>Activity reports</h2></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:16px">
+      <label>Period
+        <select id="reportPeriod"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+      </label>
+      <label>Reference date <input id="reportDate" type="date"></label>
+      <button class="btn-primary" type="button" onclick="generateActivityReport()">Generate report</button>
+      <button class="btn-chip" type="button" onclick="exportActivityReport()">Export Excel</button>
+    </div>
+    <div id="reportResult" style="padding:0 16px 16px">Choose a period and generate a report.</div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>Database backup & restore</h2></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:16px">
+      <button class="btn-primary" type="button" onclick="downloadDatabaseBackup()">Download backup</button>
+      <label>Backup file <input id="restoreFile" type="file" accept=".json,application/json"></label>
+      <label>Restore mode
+        <select id="restoreMode">
+          <option value="merge">Merge (keep existing records)</option>
+          <option value="replace">Replace all database records</option>
+        </select>
+      </label>
+      <button class="btn-chip" type="button" onclick="restoreDatabaseBackup()">Restore backup</button>
+      <p style="flex-basis:100%;margin:0">Backups contain database records and metadata. Evidence image files stored outside the database are not included.</p>
+    </div>
+  </div>
+</section>
+
     </div>
   </main>
 
@@ -2449,6 +2600,95 @@
     </div>
   </div>
 
+  <!-- ===== EDIT EMPLOYEE MODAL ===== -->
+  <div class="modal" id="editEmployeeModal" role="dialog" aria-modal="true" aria-labelledby="edit-emp-title">
+    <div class="modal-content" style="max-width:460px">
+      <div class="modal-header" id="edit-emp-title">Modify Employee</div>
+      <form id="editEmployeeForm" onsubmit="saveEmployeeEdit(event)">
+        <input type="hidden" id="editEmpId">
+        <div class="form-group">
+          <label for="editEmpName">Full Name *</label>
+          <input type="text" id="editEmpName" required>
+        </div>
+        <div class="form-group">
+          <label for="editEmpRole">Role</label>
+          <select id="editEmpRole">
+            <option value="staff">Staff</option>
+            <option value="technician">Technician</option>
+            <option value="supervisor">Supervisor</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editEmpRfid">RFID Card UID *</label>
+          <input type="text" id="editEmpRfid" required>
+        </div>
+        <div class="form-group">
+          <label for="editEmpUsername">Username</label>
+          <input type="text" id="editEmpUsername" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="editEmpPassword">New Password</label>
+          <input type="password" id="editEmpPassword" placeholder="Leave blank to keep unchanged">
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="editEmpActive" style="width:18px;height:18px;accent-color:var(--primary);">
+          <label for="editEmpActive" style="margin:0;cursor:pointer;">Active account</label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" onclick="closeEditEmployeeModal()">Cancel</button>
+          <button type="submit" class="btn-submit">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== EDIT TERMINAL MODAL ===== -->
+  <div class="modal" id="editTerminalModal" role="dialog" aria-modal="true" aria-labelledby="edit-term-title">
+    <div class="modal-content" style="max-width:480px">
+      <div class="modal-header" id="edit-term-title">Modify Product / Terminal</div>
+      <form id="editTerminalForm" onsubmit="saveTerminalEdit(event)">
+        <input type="hidden" id="editTermOrigSerial">
+        <div class="form-group">
+          <label for="editTermSerial">Serial Number *</label>
+          <input type="text" id="editTermSerial" required>
+        </div>
+        <div class="form-group">
+          <label for="editTermModel">Model *</label>
+          <input type="text" id="editTermModel" required>
+        </div>
+        <div class="form-group">
+          <label for="editTermBrand">Brand *</label>
+          <input type="text" id="editTermBrand" required>
+        </div>
+        <div class="form-group">
+          <label for="editTermStatus">Status</label>
+          <select id="editTermStatus">
+            <option value="In Queue">In Queue</option>
+            <option value="Inspecting">Inspecting</option>
+            <option value="Inspection">Inspection</option>
+            <option value="Received">Received</option>
+            <option value="Released">Released</option>
+            <option value="Defect">Defect</option>
+            <option value="Missing">Missing</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editTermStation">Current Station</label>
+          <input type="text" id="editTermStation">
+        </div>
+        <div class="form-group">
+          <label for="editTermHandledBy">Last Handled By</label>
+          <input type="text" id="editTermHandledBy">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" onclick="closeEditTerminalModal()">Cancel</button>
+          <button type="submit" class="btn-submit">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ===== LIGHTBOX ===== -->
   <div class="lightbox" id="lightbox">
     <img id="lightbox-img" src="" alt="Evidence Photo" />
@@ -2463,7 +2703,7 @@
     var dismissedIssues = new Set();
     var chartInstances = {};
     var backendDataLoaded = false;
-    var liveExportData = { inspections: [], terminals: [] };
+    var liveExportData = { inspections: [], terminals: [], transactions: [] };
     var tableState = {
       receive: { sort: "datetime", dir: -1, page: 1 },
       release: { sort: "datetime", dir: -1, page: 1 },
@@ -2512,7 +2752,8 @@
     };
 
     function fmtDuration(sec) {
-      if (sec == null) return "—";
+      if (sec == null || !Number.isFinite(Number(sec))) return "—";
+      sec = Number(sec);
       var m = Math.floor(sec / 60);
       var s = sec % 60;
       return m + ":" + String(s).padStart(2, "0");
@@ -3458,8 +3699,8 @@
     var selectedStaff = staffSel.value;
     var models = {}, staff = {};
     var source = backendDataLoaded
-      ? liveExportData.terminals.map(function (record) {
-          return { model: record.terminal_model, staff: record.last_handled_by };
+      ? liveExportData.transactions.map(function (record) {
+          return { model: record.terminal_model, staff: record.staff_name };
         })
       : DEMO.receives.concat(DEMO.releases);
     source.forEach(function (record) {
@@ -3569,38 +3810,37 @@
       var query = ((document.getElementById("historySearch") || {}).value || "").trim().toLowerCase();
       var fromDate = (document.getElementById("historyDateFrom") || {}).value || "";
       var toDate = (document.getElementById("historyDateTo") || {}).value || "";
-      var receivingStatuses = ["in queue", "received"];
-      var records = liveExportData.terminals.filter(function (record) {
-        var status = String(record.status || "").toLowerCase();
-        var station = String(record.current_station || "").toLowerCase();
-        var matchesType = isReceiving
-          ? receivingStatuses.indexOf(status) !== -1 || station === "receiving"
-          : status === "released" || station === "release";
-        var updatedDate = String(record.updated_at || "").slice(0, 10);
-        var dateSearch = fmtDateTimeParts(record.updated_at).search;
+      var records = liveExportData.transactions.filter(function (record) {
+        var matchesType = record.task === (isReceiving ? "receive" : "release");
+        var eventDate = String(record.ended_at || "").slice(0, 10);
+        var dateSearch = fmtDateTimeParts(record.ended_at).search;
         var searchBlob = [
-          record.serial_number, record.terminal_model, record.last_handled_by, dateSearch
+          record.terminal_id, record.terminal_model, record.terminal_brand, record.staff_name, dateSearch
         ].join(" ").toLowerCase();
         return matchesType &&
           (!model || record.terminal_model === model) &&
-          (!staff || record.last_handled_by === staff) &&
+          (!staff || record.staff_name === staff) &&
           (!query || searchBlob.indexOf(query) !== -1) &&
-          (!fromDate || !updatedDate || updatedDate >= fromDate) &&
-          (!toDate || !updatedDate || updatedDate <= toDate);
+          (!fromDate || !eventDate || eventDate >= fromDate) &&
+          (!toDate || !eventDate || eventDate <= toDate);
       }).map(function (record) {
         return {
-          "Serial": record.serial_number,
+          "Transaction ID": record.id,
+          "Serial": record.terminal_id,
           "Model": record.terminal_model,
-          "Brand": record.brand,
-          "Last handled by": record.last_handled_by,
-          "Status": record.status,
-          "Current station": record.current_station,
-          "Last updated": record.updated_at
+          "Brand": record.terminal_brand,
+          "Staff": record.staff_name,
+          "Task": record.task,
+          "Station": record.station,
+          "Duration (seconds)": record.duration_sec,
+          "Remarks": record.remarks,
+          "Started at": record.started_at,
+          "Completed at": record.ended_at
         };
       });
       var type = isReceiving ? "received" : "released";
-      exportWorkbook(records, "Terminal status", "terminal_" + type + "_status",
-        records.length + " live current-status terminal records exported. The backend does not keep a separate receive/release event history.");
+      exportWorkbook(records, "Transactions", "terminal_" + type + "_transactions",
+        records.length + " saved terminal transaction records exported.");
     }
 
     function exportSelectedTerminalRows(kind) {
@@ -3610,27 +3850,23 @@
       }
       var selected = bulkSelected[kind];
       var isReceiving = kind === "receive";
-      var receivingStatuses = ["in queue", "received"];
-      var records = liveExportData.terminals.filter(function (record) {
-        var status = String(record.status || "").toLowerCase();
-        var station = String(record.current_station || "").toLowerCase();
-        var matchesType = isReceiving
-          ? receivingStatuses.indexOf(status) !== -1 || station === "receiving"
-          : status === "released" || station === "release";
-        return matchesType && selected.has(record.serial_number);
+      var records = liveExportData.transactions.filter(function (record) {
+        return record.task === (isReceiving ? "receive" : "release") && selected.has(record.terminal_id);
       }).map(function (record) {
         return {
-          "Serial": record.serial_number,
+          "Transaction ID": record.id,
+          "Serial": record.terminal_id,
           "Model": record.terminal_model,
-          "Brand": record.brand,
-          "Last handled by": record.last_handled_by,
-          "Status": record.status,
-          "Current station": record.current_station,
-          "Last updated": record.updated_at
+          "Brand": record.terminal_brand,
+          "Staff": record.staff_name,
+          "Task": record.task,
+          "Station": record.station,
+          "Duration (seconds)": record.duration_sec,
+          "Completed at": record.ended_at
         };
       });
-      return exportWorkbook(records, "Terminal status", "selected_" + kind + "_terminals",
-        records.length + " selected live current-status terminal records exported.");
+      return exportWorkbook(records, "Transactions", "selected_" + kind + "_transactions",
+        records.length + " selected saved terminal transaction records exported.");
     }
 
     function login() {
@@ -3681,7 +3917,7 @@
     window.confirmReassign = confirmReassign;
     document.getElementById("receiveBulkExport").onclick = function () { bulkActionReceive("export"); };
 
-    var API_BASE = localStorage.getItem("ecs-backend-api") || "http://127.0.0.1:8000";
+    var API_BASE = localStorage.getItem("ecs-backend-api") || (window.location.protocol.startsWith("http") ? window.location.origin : "http://127.0.0.1:8001");
 
     window.setBackendUrl = function(url) {
       if (!url) {
@@ -3697,7 +3933,7 @@
 
     async function fetchDashboardData() {
       try {
-        const [dashRes, insRes, empRes, termRes] = await Promise.all([
+        const [dashRes, insRes, empRes, termRes, transactionRes] = await Promise.all([
           fetch(API_BASE + "/api/dashboard").then(function (response) {
             if (!response.ok) throw new Error("Dashboard request failed with HTTP " + response.status);
             return response.json();
@@ -3713,43 +3949,51 @@
           fetch(API_BASE + "/api/terminals").then(function (response) {
             if (!response.ok) throw new Error("Terminal request failed with HTTP " + response.status);
             return response.json();
+          }),
+          fetch(API_BASE + "/api/transactions").then(function (response) {
+            if (!response.ok) throw new Error("Transaction request failed with HTTP " + response.status);
+            return response.json();
           })
         ]);
-        if (!Array.isArray(insRes) || !Array.isArray(termRes)) {
-          throw new Error("Backend returned invalid inspection or terminal data.");
+        if (!Array.isArray(insRes) || !Array.isArray(termRes) || !Array.isArray(transactionRes)) {
+          throw new Error("Backend returned invalid inspection, terminal, or transaction data.");
         }
-        liveExportData = { inspections: insRes, terminals: termRes };
+        liveExportData = { inspections: insRes, terminals: termRes, transactions: transactionRes };
         backendDataLoaded = true;
-        const recRes = termRes
-          .filter(t => ["In Queue", "Received"].includes(t.status) || t.current_station === "Receiving")
+        const recRes = transactionRes
+          .filter(t => t.task === "receive")
           .map(t => ({
-            source: "Current status",
-            serial_number: t.serial_number,
+            source: "Transaction",
+            serial_number: t.terminal_id,
             terminal_model: t.terminal_model,
-            received_by: t.last_handled_by,
-            station_id: t.current_station,
-            received_at: t.updated_at,
-            created_at: t.updated_at,
-            status: t.status
+            brand: t.terminal_brand,
+            received_by: t.staff_name,
+            station_id: t.station,
+            received_at: t.ended_at,
+            created_at: t.created_at,
+            duration: t.duration_sec,
+            status: "Received"
           }));
-        const relRes = termRes
-          .filter(t => t.status === "Released" || t.current_station === "Release")
+        const relRes = transactionRes
+          .filter(t => t.task === "release")
           .map(t => ({
-            serial_number: t.serial_number,
+            serial_number: t.terminal_id,
             terminal_model: t.terminal_model,
-            released_by: t.last_handled_by,
-            destination: "Release",
-            released_at: t.updated_at,
-            created_at: t.updated_at,
-            status: t.status
+            brand: t.terminal_brand,
+            released_by: t.staff_name,
+            destination: t.station,
+            released_at: t.ended_at,
+            created_at: t.created_at,
+            duration: t.duration_sec,
+            status: "Released"
           }));
 
         // 1. Map metrics and targets
         DEMO.kpi = {
           receiveTarget: 60,
           releaseTarget: 120,
-          avgReceive: dashRes.metrics.total_received ? Math.round(recRes.reduce((acc, r) => acc + (r.duration || 55), 0) / recRes.length) : 60,
-          avgRelease: dashRes.metrics.total_released ? Math.round(relRes.reduce((acc, r) => acc + (r.duration || 110), 0) / relRes.length) : 120,
+          avgReceive: recRes.length ? Math.round(recRes.reduce((acc, r) => acc + (r.duration || 55), 0) / recRes.length) : 60,
+          avgRelease: relRes.length ? Math.round(relRes.reduce((acc, r) => acc + (r.duration || 110), 0) / relRes.length) : 120,
           receiveOnTargetPct: 85,
           releaseOnTargetPct: 80
         };
@@ -3912,6 +4156,15 @@
             detail: i.inspected_by + " recorded " + i.remarks
           });
         });
+        transactionRes.forEach(t => {
+          if (!traces[t.terminal_id]) traces[t.terminal_id] = [];
+          const dt = fmtDateTimeParts(t.ended_at || t.created_at);
+          traces[t.terminal_id].push({
+            time: dt.date + " " + dt.time,
+            event: t.task,
+            detail: t.staff_name + (t.station ? " at " + t.station : "")
+          });
+        });
         termRes.forEach(t => {
           if (!traces[t.serial_number]) traces[t.serial_number] = [];
           const dt = fmtDateTimeParts(t.updated_at);
@@ -3932,7 +4185,7 @@
         try { initCharts(); } catch (err) { console.warn("Charts skipped:", err); }
       } catch (err) {
         backendDataLoaded = false;
-        liveExportData = { inspections: [], terminals: [] };
+        liveExportData = { inspections: [], terminals: [], transactions: [] };
         console.error("Error fetching live backend data:", err);
         renderDashboard();
         renderReceiveTable();
@@ -3941,6 +4194,421 @@
         renderInspectionTable();
         renderHistoryTables();
       }
+    }
+
+    var manageRecords = { terminals: [], assignments: [], transactions: [], inspections: [], employees: [] };
+    var activityReport = null;
+
+    function htmlSafe(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    async function apiRequest(path, options) {
+      options = options || {};
+      options.headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+      var response = await fetch(API_BASE + path, options);
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok) {
+        throw new Error(data.detail || "Request failed with HTTP " + response.status);
+      }
+      return data;
+    }
+
+    function recordActions(id, editName, deleteName, attribute) {
+      var attr = attribute || "id";
+      return '<button type="button" class="btn-chip" data-' + attr + '="' + htmlSafe(id) +
+        '" onclick="' + editName + '(this)">Edit</button> ' +
+        '<button type="button" class="btn-chip" data-' + attr + '="' + htmlSafe(id) +
+        '" onclick="' + deleteName + '(this)">Delete</button>';
+    }
+
+    async function loadManageData() {
+      try {
+        var responses = await Promise.all([
+          apiRequest("/api/terminals"),
+          apiRequest("/api/assignments"),
+          apiRequest("/api/transactions"),
+          apiRequest("/api/inspection-records"),
+          apiRequest("/api/employees")
+        ]);
+        manageRecords = {
+          terminals: responses[0],
+          assignments: responses[1],
+          transactions: responses[2],
+          inspections: responses[3],
+          employees: responses[4]
+        };
+
+        var empTbody = document.getElementById("manage-employee-tbody");
+        if (empTbody) {
+          empTbody.innerHTML = (responses[4] || []).map(function (row) {
+            var activeBadge = row.active
+              ? '<span class="badge badge-received">Active</span>'
+              : '<span class="badge badge-defect">Inactive</span>';
+            var roleBadge = '<span class="badge badge-inspect">' + htmlSafe(row.role || "staff") + '</span>';
+            return '<tr data-search="' + htmlSafe([row.id, row.name, row.role, row.username, row.rfid_uid].join(" ").toLowerCase()) + '">' +
+              "<td>" + htmlSafe(row.id) + "</td>" +
+              "<td><strong>" + htmlSafe(row.name) + "</strong></td>" +
+              "<td>" + roleBadge + "</td>" +
+              "<td>" + htmlSafe(row.username || "—") + "</td>" +
+              "<td><code>" + htmlSafe(row.rfid_uid) + "</code></td>" +
+              "<td>" + activeBadge + "</td>" +
+              "<td>" + recordActions(row.id, "editEmployee", "deleteEmployee") + "</td></tr>";
+          }).join("") || '<tr><td colspan="7">No employees found.</td></tr>';
+        }
+
+        document.getElementById("manage-terminal-tbody").innerHTML = responses[0].map(function (row) {
+          return '<tr data-search="' + htmlSafe([row.serial_number, row.terminal_model, row.brand, row.status, row.last_handled_by].join(" ").toLowerCase()) + '">' +
+            "<td><strong>" + htmlSafe(row.serial_number) + "</strong></td><td>" + htmlSafe(row.terminal_model) + "</td>" +
+            "<td>" + htmlSafe(row.brand) + "</td><td><span class=\"badge badge-received\">" + htmlSafe(row.status) + "</span></td>" +
+            "<td>" + htmlSafe(row.current_station || "—") + "</td><td>" + htmlSafe(row.last_handled_by || "—") + "</td><td>" +
+            recordActions(row.serial_number, "editTerminal", "deleteTerminal", "serial") + "</td></tr>";
+        }).join("") || '<tr><td colspan="7">No terminal records.</td></tr>';
+        document.getElementById("manage-assignment-tbody").innerHTML = responses[1].map(function (row) {
+          return '<tr data-search="' + htmlSafe([row.id, row.serial_number, row.task_name, row.assigned_staff, row.status].join(" ").toLowerCase()) + '">' +
+            "<td>" + htmlSafe(row.id) + "</td><td>" + htmlSafe(row.serial_number) + "</td>" +
+            "<td>" + htmlSafe(row.task_name) + "</td><td>" + htmlSafe(row.assigned_staff) + "</td>" +
+            "<td>" + htmlSafe(row.status) + "</td><td>" + recordActions(row.id, "editAssignment", "deleteAssignment") + "</td></tr>";
+        }).join("") || '<tr><td colspan="6">No task assignments.</td></tr>';
+        document.getElementById("manage-transaction-tbody").innerHTML = responses[2].map(function (row) {
+          return '<tr data-search="' + htmlSafe([row.id, row.terminal_id, row.task, row.staff_name, row.remarks].join(" ").toLowerCase()) + '">' +
+            "<td>" + htmlSafe(row.id) + "</td><td>" + htmlSafe(row.terminal_id) + "</td>" +
+            "<td>" + htmlSafe(row.task) + "</td><td>" + htmlSafe(row.staff_name) + "</td>" +
+            "<td>" + htmlSafe(row.remarks) + "</td><td>" + htmlSafe(row.ended_at) + "</td><td>" +
+            recordActions(row.id, "editTransaction", "deleteTransaction") + "</td></tr>";
+        }).join("") || '<tr><td colspan="7">No transaction history. New workstation transactions will appear here.</td></tr>';
+        document.getElementById("manage-inspection-tbody").innerHTML = responses[3].map(function (row) {
+          return '<tr data-search="' + htmlSafe([row.id, row.serial_number, row.inspection_task, row.inspected_by, row.remarks].join(" ").toLowerCase()) + '">' +
+            "<td>" + htmlSafe(row.id) + "</td><td>" + htmlSafe(row.serial_number) + "</td>" +
+            "<td>" + htmlSafe(row.inspection_task) + "</td><td>" + htmlSafe(row.inspected_by) + "</td>" +
+            "<td>" + htmlSafe(row.remarks) + "</td><td>" + htmlSafe(row.inspected_at) + "</td><td>" +
+            recordActions(row.id, "editInspection", "deleteInspection") + "</td></tr>";
+        }).join("") || '<tr><td colspan="7">No inspection records.</td></tr>';
+      } catch (error) {
+        showToast("error", "Could not load records", error.message);
+      }
+    }
+
+    function filterManageTable(inputId, tbodyId) {
+      var el = document.getElementById(inputId);
+      if (!el) return;
+      var query = (el.value || "").trim().toLowerCase();
+      document.querySelectorAll("#" + tbodyId + " tr").forEach(function (row) {
+        row.hidden = query && !(row.dataset.search || "").includes(query);
+      });
+    }
+
+    function recordById(collection, id) {
+      return manageRecords[collection].find(function (record) {
+        return String(record.id) === String(id);
+      });
+    }
+
+    /* EMPLOYEE MODAL & CRUD */
+    function openEditEmployeeModal(row) {
+      document.getElementById("editEmpId").value = row.id;
+      document.getElementById("editEmpName").value = row.name || "";
+      document.getElementById("editEmpRole").value = row.role || "staff";
+      document.getElementById("editEmpRfid").value = row.rfid_uid || "";
+      document.getElementById("editEmpUsername").value = row.username || "";
+      document.getElementById("editEmpPassword").value = "";
+      document.getElementById("editEmpActive").checked = Boolean(row.active);
+      var m = document.getElementById("editEmployeeModal");
+      m.classList.add("show");
+      m.setAttribute("tabindex", "-1");
+      trapFocus(m);
+    }
+
+    function closeEditEmployeeModal() {
+      var m = document.getElementById("editEmployeeModal");
+      if (m) {
+        m.classList.remove("show");
+        releaseFocus(m);
+      }
+    }
+
+    async function editEmployee(button) {
+      var id = button.dataset.id;
+      var row = recordById("employees", id);
+      if (!row) return;
+      openEditEmployeeModal(row);
+    }
+
+    async function saveEmployeeEdit(event) {
+      event.preventDefault();
+      var id = document.getElementById("editEmpId").value;
+      var payload = {
+        name: document.getElementById("editEmpName").value.trim(),
+        role: document.getElementById("editEmpRole").value,
+        rfid_uid: document.getElementById("editEmpRfid").value.trim(),
+        username: document.getElementById("editEmpUsername").value.trim() || null,
+        active: document.getElementById("editEmpActive").checked
+      };
+      var pwd = document.getElementById("editEmpPassword").value;
+      if (pwd) {
+        payload.password = pwd;
+      }
+      try {
+        await apiRequest("/api/employees/" + id, {
+          method: "PATCH",
+          body: JSON.stringify(payload)
+        });
+        closeEditEmployeeModal();
+        await refreshManagedRecords();
+        showToast("success", "Employee Updated", "Employee #" + id + " changes have been saved.");
+      } catch (error) {
+        showToast("error", "Update failed", error.message);
+      }
+    }
+
+    async function deleteEmployee(button) {
+      var id = button.dataset.id;
+      var row = recordById("employees", id);
+      var name = row ? row.name : "#" + id;
+      if (!confirm("Are you sure you want to delete employee " + name + "?")) return;
+      try {
+        await apiRequest("/api/employees/" + id, { method: "DELETE" });
+        await refreshManagedRecords();
+        showToast("success", "Employee Deleted", "Employee " + name + " has been removed.");
+      } catch (error) {
+        showToast("error", "Delete failed", error.message);
+      }
+    }
+
+    /* PRODUCT / TERMINAL MODAL & CRUD */
+    function openEditTerminalModal(row) {
+      document.getElementById("editTermOrigSerial").value = row.serial_number;
+      document.getElementById("editTermSerial").value = row.serial_number;
+      document.getElementById("editTermModel").value = row.terminal_model;
+      document.getElementById("editTermBrand").value = row.brand;
+      document.getElementById("editTermStatus").value = row.status || "In Queue";
+      document.getElementById("editTermStation").value = row.current_station || "";
+      document.getElementById("editTermHandledBy").value = row.last_handled_by || "";
+      var m = document.getElementById("editTerminalModal");
+      m.classList.add("show");
+      m.setAttribute("tabindex", "-1");
+      trapFocus(m);
+    }
+
+    function closeEditTerminalModal() {
+      var m = document.getElementById("editTerminalModal");
+      if (m) {
+        m.classList.remove("show");
+        releaseFocus(m);
+      }
+    }
+
+    async function editTerminal(button) {
+      var serial = button.dataset.serial;
+      var row = manageRecords.terminals.find(function (item) { return item.serial_number === serial; });
+      if (!row) return;
+      openEditTerminalModal(row);
+    }
+
+    async function saveTerminalEdit(event) {
+      event.preventDefault();
+      var origSerial = document.getElementById("editTermOrigSerial").value;
+      var payload = {
+        serial_number: document.getElementById("editTermSerial").value.trim(),
+        terminal_model: document.getElementById("editTermModel").value.trim(),
+        brand: document.getElementById("editTermBrand").value.trim(),
+        status: document.getElementById("editTermStatus").value,
+        current_station: document.getElementById("editTermStation").value.trim() || null,
+        last_handled_by: document.getElementById("editTermHandledBy").value.trim() || null
+      };
+      try {
+        await apiRequest("/api/terminals/" + encodeURIComponent(origSerial), {
+          method: "PATCH",
+          body: JSON.stringify(payload)
+        });
+        closeEditTerminalModal();
+        await refreshManagedRecords();
+        showToast("success", "Product Updated", "Terminal " + payload.serial_number + " has been updated.");
+      } catch (error) {
+        showToast("error", "Update failed", error.message);
+      }
+    }
+
+    async function deleteTerminal(button) {
+      var serial = button.dataset.serial;
+      if (!confirm("Delete terminal " + serial + "? Its linked assignments, inspections, and transactions will also be deleted.")) return;
+      try {
+        await apiRequest("/api/terminals/" + encodeURIComponent(serial), { method: "DELETE" });
+        await refreshManagedRecords();
+        showToast("success", "Product Deleted", "Terminal " + serial + " removed.");
+      } catch (error) { showToast("error", "Delete failed", error.message); }
+    }
+
+    async function editAssignment(button) {
+      var row = recordById("assignments", button.dataset.id);
+      if (!row) return;
+      var task = prompt("Task name", row.task_name);
+      if (task === null) return;
+      var staff = prompt("Assigned staff", row.assigned_staff);
+      if (staff === null) return;
+      var status = prompt("Status", row.status);
+      if (status === null) return;
+      try {
+        await apiRequest("/api/assignments/" + row.id, {
+          method: "PATCH",
+          body: JSON.stringify({ task_name: task, assigned_staff: staff, status: status })
+        });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Update failed", error.message); }
+    }
+
+    async function deleteAssignment(button) {
+      var id = button.dataset.id;
+      if (!confirm("Delete task assignment #" + id + "?")) return;
+      try {
+        await apiRequest("/api/assignments/" + id, { method: "DELETE" });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Delete failed", error.message); }
+    }
+
+    async function editTransaction(button) {
+      var row = recordById("transactions", button.dataset.id);
+      if (!row) return;
+      var task = prompt("Task (receive, process, or release)", row.task);
+      if (task === null) return;
+      var staff = prompt("Staff name", row.staff_name);
+      if (staff === null) return;
+      var remarks = prompt("Remarks", row.remarks || "");
+      if (remarks === null) return;
+      try {
+        await apiRequest("/api/transactions/" + row.id, {
+          method: "PATCH",
+          body: JSON.stringify({ task: task.toLowerCase(), staff_name: staff, remarks: remarks })
+        });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Update failed", error.message); }
+    }
+
+    async function deleteTransaction(button) {
+      var id = button.dataset.id;
+      if (!confirm("Delete transaction record #" + id + "?")) return;
+      try {
+        await apiRequest("/api/transactions/" + id, { method: "DELETE" });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Delete failed", error.message); }
+    }
+
+    async function editInspection(button) {
+      var row = recordById("inspections", button.dataset.id);
+      if (!row) return;
+      var task = prompt("Inspection task", row.inspection_task);
+      if (task === null) return;
+      var staff = prompt("Inspector", row.inspected_by);
+      if (staff === null) return;
+      var remarks = prompt("Outcome (Completed, Defect, Missing, Review)", row.remarks);
+      if (remarks === null) return;
+      try {
+        await apiRequest("/api/inspection-records/" + row.id, {
+          method: "PATCH",
+          body: JSON.stringify({ inspection_task: task, inspected_by: staff, remarks: remarks })
+        });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Update failed", error.message); }
+    }
+
+    async function deleteInspection(button) {
+      var id = button.dataset.id;
+      if (!confirm("Delete inspection record #" + id + "?")) return;
+      try {
+        await apiRequest("/api/inspection-records/" + id, { method: "DELETE" });
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Delete failed", error.message); }
+    }
+
+    async function refreshManagedRecords() {
+      await loadManageData();
+      await fetchDashboardData();
+      showToast("success", "Saved", "The updated records are stored in the database.");
+    }
+
+    async function generateActivityReport() {
+      var period = document.getElementById("reportPeriod").value;
+      var onDate = document.getElementById("reportDate").value;
+      try {
+        activityReport = await apiRequest("/api/reports?period=" + encodeURIComponent(period) +
+          (onDate ? "&on_date=" + encodeURIComponent(onDate) : ""));
+        var totals = activityReport.totals;
+        var staffRows = activityReport.employee_activity.map(function (row) {
+          return "<tr><td>" + htmlSafe(row.staff_name) + "</td><td>" + row.transactions + "</td>" +
+            "<td>" + row.receive + "</td><td>" + row.process + "</td><td>" + row.release + "</td><td>" + row.defects + "</td></tr>";
+        }).join("") || '<tr><td colspan="6">No employee activity in this period.</td></tr>';
+        document.getElementById("reportResult").innerHTML =
+          "<p><strong>" + htmlSafe(activityReport.start_date) + " to " + htmlSafe(activityReport.end_date) +
+          "</strong> · " + totals.transactions + " transactions · " + totals.defects + " defects</p>" +
+          "<p>Received: " + totals.receive + " · Processed: " + totals.process + " · Released: " + totals.release + "</p>" +
+          '<div class="table-container"><table class="data-table"><thead><tr><th>Employee</th><th>Transactions</th><th>Receive</th><th>Process</th><th>Release</th><th>Defects</th></tr></thead><tbody>' +
+          staffRows + "</tbody></table></div>";
+      } catch (error) { showToast("error", "Report failed", error.message); }
+    }
+
+    function exportActivityReport() {
+      if (!activityReport) {
+        showToast("warn", "Generate a report first", "Choose a period and generate the report before exporting.");
+        return;
+      }
+      if (typeof XLSX === "undefined") {
+        showToast("error", "Export unavailable", "The Excel workbook library did not load.");
+        return;
+      }
+      try {
+        var workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([{
+          "Start date": activityReport.start_date,
+          "End date": activityReport.end_date,
+          "Transactions": activityReport.totals.transactions,
+          "Received": activityReport.totals.receive,
+          "Processed": activityReport.totals.process,
+          "Released": activityReport.totals.release,
+          "Defects": activityReport.totals.defects
+        }]), "Summary");
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(activityReport.employee_activity), "Employees");
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(activityReport.transactions), "Transactions");
+        XLSX.writeFile(workbook, "activity_report_" + activityReport.start_date + ".xlsx");
+      } catch (error) { showToast("error", "Export failed", error.message); }
+    }
+
+    async function downloadDatabaseBackup() {
+      try {
+        var response = await fetch(API_BASE + "/api/backup");
+        if (!response.ok) throw new Error("Backup failed with HTTP " + response.status);
+        var blob = await response.blob();
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "tms-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast("success", "Backup downloaded", "The database backup file is ready.");
+      } catch (error) { showToast("error", "Backup failed", error.message); }
+    }
+
+    async function restoreDatabaseBackup() {
+      var fileInput = document.getElementById("restoreFile");
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        showToast("warn", "Select a backup file", "Choose a TMS JSON backup first.");
+        return;
+      }
+      var mode = document.getElementById("restoreMode").value;
+      if (mode === "replace" && !confirm("This will replace all existing database records. Continue?")) return;
+      try {
+        var backup = JSON.parse(await file.text());
+        var response = await apiRequest("/api/restore?mode=" + mode + (mode === "replace" ? "&confirm_replace=true" : ""), {
+          method: "POST",
+          body: JSON.stringify(backup)
+        });
+        showToast("success", "Restore complete", "Processed " +
+          Object.values(response.rows_processed).reduce(function (sum, count) { return sum + count; }, 0) +
+          " backup records using " + mode + " mode.");
+        await refreshManagedRecords();
+      } catch (error) { showToast("error", "Restore failed", error.message); }
     }
 
     document.addEventListener("DOMContentLoaded", function () {
@@ -3995,7 +4663,72 @@
             sec.classList.remove("active");
             if (sec.id === targetId) sec.classList.add("active");
           });
+          if (item.dataset.target === "manage") loadManageData();
         });
+      });
+
+      var reportDate = document.getElementById("reportDate");
+      if (reportDate) {
+        var today = new Date();
+        reportDate.value = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") +
+          "-" + String(today.getDate()).padStart(2, "0");
+      }
+
+      var empForm = document.getElementById("employeeCreateForm");
+      if (empForm) empForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var formData = new FormData(empForm);
+        var payload = {
+          name: (formData.get("name") || "").trim(),
+          role: formData.get("role") || "staff",
+          rfid_uid: (formData.get("rfid_uid") || "").trim(),
+          username: (formData.get("username") || "").trim() || null,
+          password: (formData.get("password") || "") || null,
+          active: empForm.elements.active ? empForm.elements.active.checked : true
+        };
+        try {
+          await apiRequest("/api/employees", { method: "POST", body: JSON.stringify(payload) });
+          empForm.reset();
+          if (empForm.elements.active) empForm.elements.active.checked = true;
+          await refreshManagedRecords();
+          showToast("success", "Employee Registered", payload.name + " added successfully.");
+        } catch (error) { showToast("error", "Could not add employee", error.message); }
+      });
+
+      var terminalForm = document.getElementById("terminalCreateForm");
+      if (terminalForm) terminalForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var values = Object.fromEntries(new FormData(terminalForm).entries());
+        try {
+          await apiRequest("/api/terminals", { method: "POST", body: JSON.stringify(values) });
+          terminalForm.reset();
+          terminalForm.elements.status.value = "In Queue";
+          await refreshManagedRecords();
+          showToast("success", "Product Registered", "Terminal " + values.serial_number + " added.");
+        } catch (error) { showToast("error", "Could not add terminal", error.message); }
+      });
+
+      var assignmentForm = document.getElementById("assignmentCreateForm");
+      if (assignmentForm) assignmentForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var values = Object.fromEntries(new FormData(assignmentForm).entries());
+        try {
+          await apiRequest("/api/assignments", { method: "POST", body: JSON.stringify(values) });
+          assignmentForm.reset();
+          assignmentForm.elements.status.value = "Ongoing";
+          await refreshManagedRecords();
+        } catch (error) { showToast("error", "Could not create assignment", error.message); }
+      });
+
+      [
+        ["manageEmployeeSearch", "manage-employee-tbody"],
+        ["manageTerminalSearch", "manage-terminal-tbody"],
+        ["manageAssignmentSearch", "manage-assignment-tbody"],
+        ["manageTransactionSearch", "manage-transaction-tbody"],
+        ["manageInspectionSearch", "manage-inspection-tbody"]
+      ].forEach(function (pair) {
+        var input = document.getElementById(pair[0]);
+        if (input) input.addEventListener("input", function () { filterManageTable(pair[0], pair[1]); });
       });
 
       var lightbox = document.getElementById("lightbox");
@@ -4024,6 +4757,20 @@
         });
       }
 
+      var editEmpModal = document.getElementById("editEmployeeModal");
+      if (editEmpModal) {
+        editEmpModal.addEventListener("click", function (e) {
+          if (e.target === editEmpModal) closeEditEmployeeModal();
+        });
+      }
+
+      var editTermModal = document.getElementById("editTerminalModal");
+      if (editTermModal) {
+        editTermModal.addEventListener("click", function (e) {
+          if (e.target === editTermModal) closeEditTerminalModal();
+        });
+      }
+
       if (traceModal) {
         traceModal.addEventListener("click", function (e) {
           if (e.target === traceModal) closeTraceModal();
@@ -4039,6 +4786,8 @@
           }
           if (traceModal && traceModal.classList.contains("show")) closeTraceModal();
           if (reassignModal && reassignModal.classList.contains("show")) closeReassignModal();
+          if (editEmpModal && editEmpModal.classList.contains("show")) closeEditEmployeeModal();
+          if (editTermModal && editTermModal.classList.contains("show")) closeEditTerminalModal();
         }
       });
 

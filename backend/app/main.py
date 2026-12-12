@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 import cv2
 import numpy as np
 import os
@@ -27,11 +28,17 @@ from .sqlite import (
 from .gemini_client import GeminiNotConfiguredError, analyze_image
 from .supabase import (
     AnalyzeFromCameraRequest,
+    AssignmentUpdate,
     AssignmentCreate,
     EmployeeCreate,
+    EmployeeUpdate,
     InspectionCreate,
+    InspectionUpdate,
     LoginRequest,
     RfidVerifyRequest,
+    TerminalCreate,
+    TerminalUpdate,
+    TransactionUpdate,
     VisualAnalysisResponse,
     VisualMonitorStartRequest,
     TransactionCreate,
@@ -141,6 +148,44 @@ def filter_rows(rows: list[dict[str, Any]], query: str | None) -> list[dict[str,
         return rows
     needle = query.lower()
     return [row for row in rows if needle in json.dumps(row, default=str).lower()]
+
+
+def update_row(connection, table: str, record_id: int, values: dict[str, Any], allowed_columns: set[str]) -> None:
+    updates = {key: value for key, value in values.items() if key in allowed_columns}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No record fields were provided")
+    assignments = ", ".join(f"{column} = ?" for column in updates)
+    connection.execute(
+        f"UPDATE {table} SET {assignments} WHERE id = ?",
+        (*updates.values(), record_id),
+    )
+    connection.commit()
+
+
+BACKUP_TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "employees": ("id", "name", "role", "username", "password_hash", "rfid_uid", "active", "created_at"),
+    "terminals": ("serial_number", "terminal_model", "brand", "status", "current_station", "last_handled_by", "created_at", "updated_at"),
+    "assignments": ("id", "serial_number", "terminal_model", "brand", "assigned_staff", "task_name", "started_at", "ended_at", "flagged_conditions", "status", "created_at"),
+    "inspection_records": ("id", "serial_number", "terminal_model", "brand", "inspection_task", "inspected_by", "remarks", "inspected_at", "evidence_path", "created_at"),
+    "visual_analyses": ("id", "serial_number", "station_id", "source", "image_path", "model", "prompt", "result_text", "result_json", "recommended_status", "created_at"),
+    "transaction_records": ("id", "terminal_id", "terminal_model", "terminal_brand", "staff_id", "staff_name", "staff_role", "station", "task", "remarks", "duration_sec", "items_checked", "items_total", "camera_scan_count", "checklist_json", "started_at", "ended_at", "created_at"),
+}
+BACKUP_INSERT_ORDER = (
+    "employees",
+    "terminals",
+    "assignments",
+    "inspection_records",
+    "visual_analyses",
+    "transaction_records",
+)
+BACKUP_DELETE_ORDER = (
+    "transaction_records",
+    "assignments",
+    "inspection_records",
+    "visual_analyses",
+    "terminals",
+    "employees",
+)
 
 
 def normalize_supabase_url(url: str) -> str:
@@ -806,6 +851,71 @@ def create_employee(payload: EmployeeCreate, connection=Depends(get_db)) -> dict
     return {"id": cursor.lastrowid, "status": "created"}
 
 
+@app.patch("/api/employees/{employee_id}")
+def update_employee(
+    employee_id: int,
+    payload: EmployeeUpdate,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    existing = connection.execute(
+        "SELECT * FROM employees WHERE id = ?",
+        (employee_id,),
+    ).fetchone()
+    if not existing:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=400, detail="No employee fields were provided")
+
+    if "rfid_uid" in values and values["rfid_uid"] != existing["rfid_uid"]:
+        rfid_exists = connection.execute(
+            "SELECT id, name FROM employees WHERE rfid_uid = ? AND id != ?",
+            (values["rfid_uid"], employee_id),
+        ).fetchone()
+        if rfid_exists:
+            raise HTTPException(
+                status_code=409,
+                detail=f"RFID UID is already registered to {rfid_exists['name']}",
+            )
+
+    if "username" in values and values["username"] and values["username"] != existing["username"]:
+        user_exists = connection.execute(
+            "SELECT id FROM employees WHERE username = ? AND id != ?",
+            (values["username"], employee_id),
+        ).fetchone()
+        if user_exists:
+            raise HTTPException(status_code=409, detail="Username is already registered")
+
+    if "password" in values:
+        pwd = values.pop("password")
+        if pwd:
+            values["password_hash"] = hash_password(pwd)
+
+    update_row(
+        connection,
+        "employees",
+        employee_id,
+        values,
+        {"name", "role", "username", "password_hash", "rfid_uid", "active"},
+    )
+    return {"status": "updated", "id": employee_id}
+
+
+@app.delete("/api/employees/{employee_id}")
+def delete_employee(employee_id: int, connection=Depends(get_db)) -> dict[str, Any]:
+    existing = connection.execute(
+        "SELECT id FROM employees WHERE id = ?",
+        (employee_id,),
+    ).fetchone()
+    if not existing:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    connection.execute("DELETE FROM employees WHERE id = ?", (employee_id,))
+    connection.commit()
+    return {"status": "deleted", "id": employee_id}
+
+
 @app.get("/api/dashboard")
 def dashboard(connection=Depends(get_db)) -> dict[str, Any]:
     total_received = scalar(
@@ -881,6 +991,82 @@ def list_terminals(q: str | None = None, connection=Depends(get_db)) -> list[dic
     )
     return filter_rows(rows, q)
 
+
+@app.post("/api/terminals")
+def create_terminal(payload: TerminalCreate, connection=Depends(get_db)) -> dict[str, Any]:
+    existing = connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (payload.serial_number,),
+    ).fetchone()
+    if existing:
+        raise HTTPException(status_code=409, detail="A terminal with this serial number already exists")
+    now = utc_now()
+    connection.execute(
+        """
+        INSERT INTO terminals (
+            serial_number, terminal_model, brand, status, current_station,
+            last_handled_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            payload.serial_number,
+            payload.terminal_model,
+            payload.brand,
+            payload.status,
+            payload.current_station,
+            payload.last_handled_by,
+            now,
+            now,
+        ),
+    )
+    connection.commit()
+    return {"status": "created", "serial_number": payload.serial_number}
+
+
+@app.patch("/api/terminals/{serial_number}")
+def update_terminal(
+    serial_number: str,
+    payload: TerminalUpdate,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    existing = connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (serial_number,),
+    ).fetchone()
+    if not existing:
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    values = payload.model_dump(exclude_unset=True)
+    if not values:
+        raise HTTPException(status_code=400, detail="No terminal fields were provided")
+    new_serial = values.get("serial_number", serial_number)
+    if new_serial != serial_number and connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (new_serial,),
+    ).fetchone():
+        raise HTTPException(status_code=409, detail="A terminal with this serial number already exists")
+    values["updated_at"] = utc_now()
+    assignments = ", ".join(f"{column} = ?" for column in values)
+    connection.execute(
+        f"UPDATE terminals SET {assignments} WHERE serial_number = ?",
+        (*values.values(), serial_number),
+    )
+    connection.commit()
+    return {"status": "updated", "serial_number": new_serial}
+
+
+@app.delete("/api/terminals/{serial_number}")
+def delete_terminal(serial_number: str, connection=Depends(get_db)) -> dict[str, Any]:
+    existing = connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (serial_number,),
+    ).fetchone()
+    if not existing:
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    connection.execute("DELETE FROM terminals WHERE serial_number = ?", (serial_number,))
+    connection.commit()
+    return {"status": "deleted", "serial_number": serial_number}
+
+
 @app.get("/api/assignments")
 def list_assignments(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
     rows = rows_to_dicts(
@@ -928,6 +1114,43 @@ def create_assignment(payload: AssignmentCreate, connection=Depends(get_db)) -> 
     return {"id": cursor.lastrowid, "status": "created"}
 
 
+@app.patch("/api/assignments/{assignment_id}")
+def update_assignment(
+    assignment_id: int,
+    payload: AssignmentUpdate,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    if not connection.execute("SELECT id FROM assignments WHERE id = ?", (assignment_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    values = payload.model_dump(exclude_unset=True)
+    if "started_at" in values and values["started_at"]:
+        values["started_at"] = to_local_iso(values["started_at"])
+    if "ended_at" in values and values["ended_at"]:
+        values["ended_at"] = to_local_iso(values["ended_at"])
+    if "serial_number" in values and not connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (values["serial_number"],),
+    ).fetchone():
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    update_row(
+        connection,
+        "assignments",
+        assignment_id,
+        values,
+        {"serial_number", "terminal_model", "brand", "assigned_staff", "task_name", "started_at", "ended_at", "flagged_conditions", "status"},
+    )
+    return {"status": "updated", "id": assignment_id}
+
+
+@app.delete("/api/assignments/{assignment_id}")
+def delete_assignment(assignment_id: int, connection=Depends(get_db)) -> dict[str, Any]:
+    if not connection.execute("SELECT id FROM assignments WHERE id = ?", (assignment_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    connection.execute("DELETE FROM assignments WHERE id = ?", (assignment_id,))
+    connection.commit()
+    return {"status": "deleted", "id": assignment_id}
+
+
 @app.get("/api/inspection-records")
 def list_inspection_records(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
     rows = rows_to_dicts(
@@ -973,6 +1196,42 @@ def create_inspection_record(payload: InspectionCreate, connection=Depends(get_d
     )
     connection.commit()
     return {"id": cursor.lastrowid, "status": "created"}
+
+
+@app.patch("/api/inspection-records/{record_id}")
+def update_inspection_record(
+    record_id: int,
+    payload: InspectionUpdate,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    if not connection.execute("SELECT id FROM inspection_records WHERE id = ?", (record_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Inspection record not found")
+    values = payload.model_dump(exclude_unset=True)
+    if "inspected_at" in values and values["inspected_at"]:
+        values["inspected_at"] = to_local_iso(values["inspected_at"])
+    if "serial_number" in values and not connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (values["serial_number"],),
+    ).fetchone():
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    update_row(
+        connection,
+        "inspection_records",
+        record_id,
+        values,
+        {"serial_number", "terminal_model", "brand", "inspection_task", "inspected_by", "remarks", "inspected_at", "evidence_path"},
+    )
+    return {"status": "updated", "id": record_id}
+
+
+@app.delete("/api/inspection-records/{record_id}")
+def delete_inspection_record(record_id: int, connection=Depends(get_db)) -> dict[str, Any]:
+    if not connection.execute("SELECT id FROM inspection_records WHERE id = ?", (record_id,)).fetchone():
+        raise HTTPException(status_code=404, detail="Inspection record not found")
+    connection.execute("DELETE FROM inspection_records WHERE id = ?", (record_id,))
+    connection.commit()
+    return {"status": "deleted", "id": record_id}
+
 
 @app.get("/api/visual-analyses")
 def visual_analyses(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
@@ -1115,9 +1374,39 @@ def get_visual_monitor_status() -> dict[str, Any]:
     return visual_monitor_status()
 
 
+def transaction_dict(row: Any) -> dict[str, Any]:
+    result = row_to_dict(row)
+    if result is None:
+        return {}
+    try:
+        result["checklist"] = json.loads(result.pop("checklist_json", "[]"))
+    except (TypeError, json.JSONDecodeError):
+        result["checklist"] = []
+    return result
+
+
+@app.get("/api/transactions")
+def list_transactions(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
+    rows = [
+        transaction_dict(row)
+        for row in connection.execute(
+            "SELECT * FROM transaction_records ORDER BY datetime(ended_at) DESC, id DESC"
+        ).fetchall()
+    ]
+    return filter_rows(rows, q)
+
+
 @app.post("/api/transaction")
 def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -> dict[str, Any]:
     task = payload.task.lower()
+    terminal_model = payload.terminal_model
+    if terminal_model == "Unknown":
+        existing_terminal = connection.execute(
+            "SELECT terminal_model FROM terminals WHERE serial_number = ?",
+            (payload.terminal_id,),
+        ).fetchone()
+        if existing_terminal:
+            terminal_model = existing_terminal["terminal_model"]
     
     if task == "receive":
         status = "In Queue"
@@ -1141,11 +1430,44 @@ def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -
     upsert_terminal(
         connection,
         serial_number=payload.terminal_id,
-        terminal_model=payload.terminal_model,
+        terminal_model=terminal_model,
         brand=payload.terminal_brand,
         status=status,
         current_station=current_station,
         last_handled_by=payload.staff_name,
+    )
+
+    started_at = to_local_iso(payload.started_at)
+    ended_at = to_local_iso(payload.ended_at)
+    now = utc_now()
+    cursor = connection.execute(
+        """
+        INSERT INTO transaction_records (
+            terminal_id, terminal_model, terminal_brand, staff_id, staff_name,
+            staff_role, station, task, remarks, duration_sec, items_checked,
+            items_total, camera_scan_count, checklist_json, started_at, ended_at, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            payload.terminal_id,
+            terminal_model,
+            payload.terminal_brand,
+            payload.staff_id,
+            payload.staff_name,
+            payload.staff_role,
+            payload.station,
+            task,
+            payload.remarks,
+            payload.duration_sec,
+            payload.items_checked,
+            payload.items_total,
+            payload.camera_scan_count,
+            json.dumps([item.model_dump() for item in payload.checklist]),
+            started_at,
+            ended_at,
+            now,
+        ),
     )
 
     if task == "process":
@@ -1165,16 +1487,210 @@ def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -
             """,
             (
                 payload.terminal_id,
-                payload.terminal_model,
+                terminal_model,
                 payload.terminal_brand,
                 "Diagnostic Servicing Check",
                 payload.staff_name,
                 remarks_outcome,
-                to_local_iso(payload.ended_at),
+                ended_at,
                 None,
-                utc_now(),
+                now,
             ),
         )
 
     connection.commit()
-    return {"status": "success", "synced": True}
+    return {"status": "success", "synced": True, "id": cursor.lastrowid}
+
+
+@app.patch("/api/transactions/{transaction_id}")
+def update_transaction(
+    transaction_id: int,
+    payload: TransactionUpdate,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    if not connection.execute(
+        "SELECT id FROM transaction_records WHERE id = ?",
+        (transaction_id,),
+    ).fetchone():
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    values = payload.model_dump(exclude_unset=True)
+    if "terminal_id" in values and not connection.execute(
+        "SELECT serial_number FROM terminals WHERE serial_number = ?",
+        (values["terminal_id"],),
+    ).fetchone():
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    if "checklist" in values and values["checklist"] is not None:
+        values["checklist_json"] = json.dumps(
+            [item.model_dump() if hasattr(item, "model_dump") else item for item in values.pop("checklist")]
+        )
+    for timestamp in ("started_at", "ended_at"):
+        if timestamp in values and values[timestamp]:
+            values[timestamp] = to_local_iso(values[timestamp])
+    update_row(
+        connection,
+        "transaction_records",
+        transaction_id,
+        values,
+        {"terminal_id", "terminal_model", "terminal_brand", "staff_id", "staff_name", "staff_role", "station", "task", "remarks", "duration_sec", "items_checked", "items_total", "camera_scan_count", "checklist_json", "started_at", "ended_at"},
+    )
+    return {"status": "updated", "id": transaction_id}
+
+
+@app.delete("/api/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int, connection=Depends(get_db)) -> dict[str, Any]:
+    if not connection.execute(
+        "SELECT id FROM transaction_records WHERE id = ?",
+        (transaction_id,),
+    ).fetchone():
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    connection.execute("DELETE FROM transaction_records WHERE id = ?", (transaction_id,))
+    connection.commit()
+    return {"status": "deleted", "id": transaction_id}
+
+
+@app.get("/api/reports")
+def get_report(
+    period: str = "daily",
+    on_date: date | None = None,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    report_date = on_date or date.today()
+    if period == "daily":
+        start_date = report_date
+        end_date = report_date + timedelta(days=1)
+    elif period == "weekly":
+        start_date = report_date - timedelta(days=report_date.weekday())
+        end_date = start_date + timedelta(days=7)
+    elif period == "monthly":
+        start_date = report_date.replace(day=1)
+        end_date = (
+            start_date.replace(year=start_date.year + 1, month=1)
+            if start_date.month == 12
+            else start_date.replace(month=start_date.month + 1)
+        )
+    else:
+        raise HTTPException(status_code=422, detail="period must be daily, weekly, or monthly")
+
+    start_text = start_date.isoformat()
+    end_text = end_date.isoformat()
+    date_filter = "substr(ended_at, 1, 10) >= ? AND substr(ended_at, 1, 10) < ?"
+    records = [
+        transaction_dict(row)
+        for row in connection.execute(
+            f"SELECT * FROM transaction_records WHERE {date_filter} ORDER BY datetime(ended_at), id",
+            (start_text, end_text),
+        ).fetchall()
+    ]
+    task_totals: dict[str, int] = {}
+    staff_activity: dict[str, dict[str, Any]] = {}
+    for record in records:
+        task = record["task"]
+        task_totals[task] = task_totals.get(task, 0) + 1
+        name = record["staff_name"]
+        activity = staff_activity.setdefault(
+            name,
+            {"staff_name": name, "transactions": 0, "receive": 0, "process": 0, "release": 0, "defects": 0},
+        )
+        activity["transactions"] += 1
+        activity[task] = activity.get(task, 0) + 1
+        if "defect" in (record.get("remarks") or "").lower():
+            activity["defects"] += 1
+
+    return {
+        "period": period,
+        "start_date": start_text,
+        "end_date": (end_date - timedelta(days=1)).isoformat(),
+        "totals": {
+            "transactions": len(records),
+            "receive": task_totals.get("receive", 0),
+            "process": task_totals.get("process", 0),
+            "release": task_totals.get("release", 0),
+            "defects": sum(item["defects"] for item in staff_activity.values()),
+        },
+        "employee_activity": list(staff_activity.values()),
+        "transactions": records,
+    }
+
+
+@app.get("/api/backup")
+def download_backup(connection=Depends(get_db)) -> Response:
+    tables = {
+        table: rows_to_dicts(connection.execute(f"SELECT * FROM {table}").fetchall())
+        for table in BACKUP_INSERT_ORDER
+    }
+    backup = {
+        "format_version": 1,
+        "created_at": utc_now(),
+        "tables": tables,
+    }
+    filename = f"tms-backup-{date.today().isoformat()}.json"
+    return Response(
+        content=json.dumps(backup, indent=2, default=str),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/restore")
+def restore_backup(
+    payload: dict[str, Any],
+    mode: str = "merge",
+    confirm_replace: bool = False,
+    connection=Depends(get_db),
+) -> dict[str, Any]:
+    if mode not in {"merge", "replace"}:
+        raise HTTPException(status_code=422, detail="mode must be merge or replace")
+    if mode == "replace" and not confirm_replace:
+        raise HTTPException(status_code=400, detail="Full replacement requires confirm_replace=true")
+    if payload.get("format_version") != 1 or not isinstance(payload.get("tables"), dict):
+        raise HTTPException(status_code=400, detail="Unsupported or invalid backup file")
+    tables = payload["tables"]
+    unknown_tables = set(tables) - set(BACKUP_TABLE_COLUMNS)
+    if unknown_tables:
+        raise HTTPException(status_code=400, detail="Backup contains unsupported tables")
+    if set(tables) != set(BACKUP_TABLE_COLUMNS):
+        raise HTTPException(status_code=400, detail="Backup is missing one or more required tables")
+
+    normalized: dict[str, list[dict[str, Any]]] = {}
+    for table, rows in tables.items():
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise HTTPException(status_code=400, detail=f"Invalid backup rows for {table}")
+        allowed_columns = set(BACKUP_TABLE_COLUMNS[table])
+        for row in rows:
+            if not row or set(row) - allowed_columns:
+                raise HTTPException(status_code=400, detail=f"Invalid columns in backup table {table}")
+        normalized[table] = rows
+
+    if mode == "replace":
+        for table in BACKUP_DELETE_ORDER:
+            connection.execute(f"DELETE FROM {table}")
+
+    restored_counts: dict[str, int] = {}
+    for table in BACKUP_INSERT_ORDER:
+        count = 0
+        for row in normalized.get(table, []):
+            columns = [column for column in BACKUP_TABLE_COLUMNS[table] if column in row]
+            placeholders = ", ".join("?" for _ in columns)
+            column_names = ", ".join(columns)
+            values = tuple(row[column] for column in columns)
+            connection.execute(
+                f"INSERT INTO {table} ({column_names}) VALUES ({placeholders}) ON CONFLICT DO NOTHING",
+                values,
+            )
+            count += 1
+        restored_counts[table] = count
+
+    if settings.database_backend.lower() == "supabase":
+        for table, columns in BACKUP_TABLE_COLUMNS.items():
+            if "id" in columns:
+                connection.execute(
+                    f"""
+                    SELECT setval(
+                        pg_get_serial_sequence('{table}', 'id'),
+                        COALESCE(MAX(id), 1),
+                        MAX(id) IS NOT NULL
+                    ) FROM {table}
+                    """
+                )
+    connection.commit()
+    return {"status": "restored", "mode": mode, "rows_processed": restored_counts}
