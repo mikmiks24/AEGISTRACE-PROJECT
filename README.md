@@ -12,28 +12,92 @@ It provides a FastAPI server with:
 - RFID staff verification endpoint
 - current terminal status API
 - staff assignment API
-- inspection history API
+- searchable transaction and inspection history
 - dashboard metrics API
+- terminal/task record management
+- daily, weekly, and monthly activity reports
+- JSON database backup and restore
 - Gemini visual analyzer endpoint
 
-Start here:
+## How to run the program on Windows
 
-```bash
+### 1. Requirements
+
+Install or confirm that you have:
+
+- Python 3.11 or later
+- Windows PowerShell or Command Prompt
+- A supported browser
+
+For ESP32 features, also install the Arduino IDE and the ESP32 board package described later in this README.
+
+### 2. Open the project folder
+
+Open PowerShell and change to the project folder:
+
+```powershell
+cd "D:\MOR-TECHNO PROJECT - Copy\MOR-TECHNO-PROJECT"
+```
+
+If the project is in a different folder, use that folder instead.
+
+### 3. Create and activate the Python environment
+
+```powershell
 cd backend
-python -m venv .venv
-source .venv/bin/activate
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-cp .env.example .env
-python3 -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Then open:
+If PowerShell prevents the activation script from running, open PowerShell as an administrator and run:
 
-```text
-http://localhost:8000/docs
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-Put the real Gemini key in `backend/.env`, not in Arduino code or frontend JavaScript:
+Then activate it again:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Alternatively, activate the environment in Command Prompt:
+
+```bat
+.venv\Scripts\activate.bat
+```
+
+You should see `(.venv)` at the beginning of the PowerShell or Command Prompt line.
+
+### 4. Configure the backend
+
+A `backend/.env` file is already used for local configuration. Review or update it before starting the server:
+
+```powershell
+notepad .env
+```
+
+To run with the local SQLite database, keep these values:
+
+```env
+DATABASE_BACKEND=sqlite
+SUPABASE_DB_URL=
+TMS_DATABASE_PATH=data/tms.db
+TMS_EVIDENCE_DIR=data/evidence
+```
+
+For optional Gemini image analysis, set your API key:
+
+```env
+GEMINI_API_KEY=your-real-gemini-api-key
+GEMINI_MODEL=gemini-3.5-flash
+```
+
+Keep passwords and API keys in `backend/.env` only. Do not add them to Arduino code or frontend JavaScript.
+
+To use Supabase instead of SQLite:
 
 ```env
 DATABASE_BACKEND=supabase
@@ -46,13 +110,165 @@ GEMINI_API_KEY=your-real-gemini-api-key
 ESP32_CAPTURE_URL=http://YOUR_ESP32_IP/capture
 ```
 
-Run `backend/supabase/schema.sql` in Supabase SQL Editor before using Supabase mode. Create a Supabase Storage bucket named `evidence` if you want captured images stored in Supabase Storage. See `backend/README.md` for the full Supabase setup, API route list, and frontend integration notes.
+Before selecting Supabase mode, run `backend/supabase/schema.sql` in the Supabase SQL Editor and create a public or private Storage bucket named `evidence`.
+
+### 5. Start the backend
+
+From the `backend` folder, run:
+
+```powershell
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Leave this terminal open while using the program. The server prints `Application startup complete` when it is ready.
+
+### 6. Open the application
+
+Open these addresses in a browser on the same computer:
+
+| Page | Address |
+| --- | --- |
+| Dashboard | http://localhost:8000/dashboard |
+| API documentation | http://localhost:8000/docs |
+| Health check | http://localhost:8000/api/health |
+
+The default prototype login is:
+
+```text
+Username: admin
+Password: admin123
+```
+
+The username and password can be changed in `backend/.env` using:
+
+```env
+TMS_ADMIN_USERNAME=admin
+TMS_ADMIN_PASSWORD=change-this-password
+```
+
+### 7. Restart or stop the program
+
+To stop the server, return to the server terminal and press `Ctrl+C`.
+
+To restart it, activate the virtual environment again if necessary, then run:
+
+```powershell
+cd "D:\MOR-TECHNO PROJECT - Copy\MOR-TECHNO-PROJECT\backend"
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+## Run with Docker
+
+A `Dockerfile` is included in the project root.
+
+### 1. Build the image
+
+From the project root, run:
+
+```powershell
+docker build -t mor-techno-project .
+```
+
+### 2. Run with local SQLite
+
+```powershell
+docker run --name mor-techno --rm -p 8000:8000 `
+  --env-file backend/.env `
+  -e DATABASE_BACKEND=sqlite `
+  -e SUPABASE_DB_URL= `
+  -v mor-techno-data:/app/backend/data `
+  mor-techno-project
+```
+
+The named volume keeps the SQLite database and evidence files between container restarts.
+
+Open:
+
+- Dashboard: http://localhost:8000/dashboard
+- API documentation: http://localhost:8000/docs
+- Health check: http://localhost:8000/api/health
+
+### 3. Stop and restart the container
+
+Stop the container:
+
+```powershell
+docker stop mor-techno
+```
+
+Restart it with the same Docker run command. Docker also automatically exposes a health check based on `/api/health`.
+
+## Publish a live demo from GitHub
+
+GitHub stores the project source; it does not run this FastAPI application. To share the complete dashboard, deploy the Docker app from GitHub using a Docker-compatible host, such as Render.
+
+### 1. Push the project to GitHub
+
+Create a GitHub repository, then run these commands from the project root in PowerShell. Replace the URL with your repository URL:
+
+```powershell
+git init
+git add .
+git status
+```
+
+Review the staged file list before committing. Do not stage or upload `backend/.env`, which contains private configuration and API keys. The `.gitignore` excludes it, along with virtual environments, generated scan images, and local model weights.
+
+```powershell
+git commit -m "Prepare project for deployment"
+git branch -M main
+git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
+git push -u origin main
+```
+
+### 2. Deploy the GitHub repository
+
+In your hosting provider:
+
+1. Create a new **Web Service** from your GitHub repository.
+2. Select **Docker** as the runtime and use the root `Dockerfile`.
+3. Configure the service to listen on port `8000` if the provider asks for a port. The container also respects the provider's `PORT` environment variable.
+4. Add a persistent disk mounted at `/app/backend/data` so the SQLite database remains available after restarts.
+5. Add environment variables in the host's dashboard; do not put secrets in GitHub:
+
+   ```env
+   DATABASE_BACKEND=sqlite
+   SUPABASE_DB_URL=
+   TMS_DATABASE_PATH=/app/backend/data/tms.db
+   TMS_EVIDENCE_DIR=/app/backend/data/evidence
+   TMS_ADMIN_USERNAME=admin
+   TMS_ADMIN_PASSWORD=use-a-unique-strong-password
+   ```
+
+   Add `GEMINI_API_KEY` only if the demo needs AI image analysis.
+6. Deploy, then share the dashboard URL ending in `/dashboard`. Check `/api/health` if the app does not load.
+
+### Public demo safety
+
+This prototype's record-management and backup/restore APIs are not protected by authentication. Use a separate demo deployment with no real employee, customer, or operational data, and expect visitors to be able to change or delete demo records. Do not use production API keys or database credentials. For sensitive data, add authentication and authorization before sharing the app publicly.
+
+### Running the server on another computer or an ESP32 network
+
+If the browser or ESP32 device is on another computer or device, start the server with `0.0.0.0` as shown above, and find the server computer's Wi-Fi IP address:
+
+```powershell
+ipconfig
+```
+
+Open the dashboard using that IP address, for example:
+
+```text
+http://192.168.1.100:8000/dashboard
+```
+
+Use the same laptop IP address in ESP32 firmware. Do not use `localhost` in ESP32 code.
 
 ## ESP32 main controller RFID firmware
 
 The main controller firmware for the RFID reader and future TFT menu is in:
 
-- `esp32_main_controller/esp32_main_controller.ino`
+- `firmware/esp32_main_controller/esp32_main_controller.ino`
 
 Install the **MFRC522** Arduino library before compiling this sketch.
 
@@ -106,7 +322,7 @@ The TFT display will be controlled by this same main controller later. The firmw
 
 This repository includes an Arduino sketch for an AI Thinker ESP32-CAM module:
 
-- `esp32_cam_setup/esp32_cam_setup.ino`
+- `firmware/esp32_cam_setup/esp32_cam_setup.ino`
 
 The sketch connects the ESP32-CAM to Wi-Fi, starts a small web server, and provides:
 
@@ -163,7 +379,7 @@ Use these common settings:
 
 ### How to use
 
-1. Open `esp32_cam_setup/esp32_cam_setup.ino` in Arduino IDE.
+1. Open `firmware/esp32_cam_setup/esp32_cam_setup.ino` in Arduino IDE.
 2. Replace these values with your Wi-Fi details:
 
    ```cpp

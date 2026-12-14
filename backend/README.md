@@ -13,8 +13,9 @@ The backend is the central server for:
 
 The database uses SQLite locally by default, or Supabase/Postgres when configured. Its
 core tables are `employees`, `terminals`, `assignments`, `inspection_records`,
-`visual_analyses`, and their related records. Receive/release operations update the
-terminal's current status; they do not create separate history logs.
+`visual_analyses`, and `transaction_records`. Terminal status is kept as a current
+snapshot; each receive, process, and release action is also saved separately in
+`transaction_records` for search and reporting.
 
 ## Architecture
 
@@ -141,6 +142,22 @@ The response includes `database_backend` and `supabase_configured`.
 
 ## Main API routes
 
+The dashboard's **Records & Reports** page supports terminal and assignment
+creation, editing and deletion; transaction and inspection record correction and
+deletion; daily, weekly, and monthly transaction/employee reports; Excel export;
+and JSON database backup and restore. Restore merges by default and ignores
+conflicting record IDs. Full replacement requires an explicit mode and
+confirmation. Database backups include records and metadata, not external
+evidence image files.
+These management and restore endpoints are not protected by authentication
+middleware; run them only on a trusted network and add deployment-level
+authentication before exposing the service publicly.
+
+The **Export record** and **Export log** actions download Excel workbooks (`.xlsx`)
+from saved inspection and transaction data. Receive/release history is sourced
+from `transaction_records`; current terminal state remains available separately
+from `/api/terminals`.
+
 ### System
 
 | Method | Route | Purpose |
@@ -177,9 +194,19 @@ curl -X POST http://localhost:8000/api/employees \
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/terminals` | Current terminal status |
-| GET/POST | `/api/assignments` | Staff task assignments |
-| GET/POST | `/api/inspection-records` | Inspection/checklist records |
-| POST | `/api/transaction` | Update a terminal's receive, release, or processing status |
+| POST | `/api/terminals` | Register a terminal |
+| PATCH/DELETE | `/api/terminals/{serial_number}` | Correct or remove a terminal |
+| GET/POST | `/api/assignments` | List or create task assignments |
+| PATCH/DELETE | `/api/assignments/{assignment_id}` | Correct or remove a task assignment |
+| GET/POST | `/api/inspection-records` | List or create inspection records |
+| PATCH/DELETE | `/api/inspection-records/{record_id}` | Correct or remove an inspection |
+| GET | `/api/transactions` | Search saved transaction history |
+| POST | `/api/transaction` | Save a transaction and update terminal's current status |
+| PATCH/DELETE | `/api/transactions/{transaction_id}` | Correct or remove a transaction record |
+| GET | `/api/reports?period=daily\|weekly\|monthly&on_date=YYYY-MM-DD` | Transaction and employee activity summary |
+| GET | `/api/backup` | Download database records as JSON |
+| POST | `/api/restore?mode=merge` | Restore a backup without replacing existing records |
+| POST | `/api/restore?mode=replace&confirm_replace=true` | Explicitly replace database records from a backup |
 
 Every list route supports `?q=searchText`.
 

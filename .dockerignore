@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+**/.env
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.db-*
+backend/data/evidence
+backend/scans
+backend/models/*.weights
+*.log
