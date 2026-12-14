@@ -268,7 +268,7 @@ Use the same laptop IP address in ESP32 firmware. Do not use `localhost` in ESP3
 
 The main controller firmware for the RFID reader and future TFT menu is in:
 
-- `esp32_main_controller/esp32_main_controller.ino`
+- `firmware/esp32_main_controller/esp32_main_controller.ino`
 
 Install the **MFRC522** Arduino library before compiling this sketch.
 
@@ -322,7 +322,7 @@ The TFT display will be controlled by this same main controller later. The firmw
 
 This repository includes an Arduino sketch for an AI Thinker ESP32-CAM module:
 
-- `esp32_cam_setup/esp32_cam_setup.ino`
+- `firmware/esp32_cam_setup/esp32_cam_setup.ino`
 
 The sketch connects the ESP32-CAM to Wi-Fi, starts a small web server, and provides:
 
@@ -379,7 +379,7 @@ Use these common settings:
 
 ### How to use
 
-1. Open `esp32_cam_setup/esp32_cam_setup.ino` in Arduino IDE.
+1. Open `firmware/esp32_cam_setup/esp32_cam_setup.ino` in Arduino IDE.
 2. Replace these values with your Wi-Fi details:
 
    ```cpp

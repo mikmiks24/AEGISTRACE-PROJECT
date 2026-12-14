@@ -729,7 +729,10 @@ def root() -> dict[str, str]:
 
 @app.get("/workstation", response_class=HTMLResponse)
 def serve_workstation():
-    path = Path(__file__).resolve().parents[2] / "INDEX_HTML.h"
+    root = Path(__file__).resolve().parents[2]
+    path = root / "firmware" / "ECS_PostAdmin_v6" / "INDEX_HTML.h"
+    if not path.exists():
+        path = root / "INDEX_HTML.h"
     if path.exists():
         content = path.read_text(encoding="utf-8")
         start = content.find('R"rawliteral(')
@@ -744,7 +747,10 @@ def serve_workstation():
 
 @app.get("/dashboard", response_class=HTMLResponse)
 def serve_dashboard():
-    path = Path(__file__).resolve().parents[2] / "dashboard.html"
+    root = Path(__file__).resolve().parents[2]
+    path = root / "frontend" / "dashboard.html"
+    if not path.exists():
+        path = root / "dashboard.html"
     if path.exists():
         return HTMLResponse(content=path.read_text(encoding="utf-8"))
     return HTMLResponse(content="<h1>Dashboard HTML not found</h1>")

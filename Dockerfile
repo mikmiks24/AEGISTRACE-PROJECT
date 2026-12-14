@@ -14,8 +14,8 @@ RUN python -m pip install --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ ./ 
-COPY dashboard.html /app/dashboard.html
-COPY INDEX_HTML.h /app/INDEX_HTML.h
+COPY frontend/dashboard.html /app/frontend/dashboard.html
+COPY firmware/ECS_PostAdmin_v6/INDEX_HTML.h /app/firmware/ECS_PostAdmin_v6/INDEX_HTML.h
 
 RUN mkdir -p /app/backend/data/evidence
 
