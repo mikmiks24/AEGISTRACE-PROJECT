@@ -152,7 +152,14 @@ class PostgresConnectionAdapter:
 
 
 def use_supabase() -> bool:
-    return settings.database_backend.lower() == "supabase" and bool(settings.supabase_db_url)
+    if settings.database_backend.lower() != "supabase":
+        return False
+    if not settings.supabase_db_url.strip():
+        raise RuntimeError(
+            "DATABASE_BACKEND is set to supabase, but SUPABASE_DB_URL is empty. "
+            "Set the Supabase Postgres connection string in backend/.env."
+        )
+    return True
 
 
 def get_connection():

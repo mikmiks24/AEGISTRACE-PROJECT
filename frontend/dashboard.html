@@ -3917,7 +3917,7 @@
     window.confirmReassign = confirmReassign;
     document.getElementById("receiveBulkExport").onclick = function () { bulkActionReceive("export"); };
 
-    var API_BASE = localStorage.getItem("ecs-backend-api") || (window.location.protocol.startsWith("http") ? window.location.origin : "http://127.0.0.1:8001");
+    var API_BASE = localStorage.getItem("ecs-backend-api") || (window.location.protocol.startsWith("http") ? window.location.origin : "http://127.0.0.1:8000");
 
     window.setBackendUrl = function(url) {
       if (!url) {

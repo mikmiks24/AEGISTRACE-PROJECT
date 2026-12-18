@@ -74,6 +74,12 @@ ESP32_CAPTURE_URL=http://YOUR_ESP32_IP/capture
 
 Use the backend server as the only code that connects to Supabase. Do not put the Supabase database password, service role key, or Gemini API key in Arduino code or frontend JavaScript.
 
+When Supabase is selected, all dashboard reads and new workflow writes use that
+database. Existing records in the local SQLite database are not copied
+automatically and remain in `backend/data/tms.db`. Set a valid
+`SUPABASE_DB_URL` before starting the backend; the server will report a
+configuration error rather than silently writing to SQLite if it is missing.
+
 ### Supabase Storage for evidence images
 
 To store actual captured images in Supabase:
