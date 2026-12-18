@@ -24,7 +24,7 @@ It provides a FastAPI server with:
 ### 2. Create and Activate the Virtual Environment
 
 ```powershell
-cd "D:\MOR-TECHNO PROJECT - Copy\MOR-TECHNO-PROJECT\backend"
+cd "MOR-TECHNO-PROJECT\backend"
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
