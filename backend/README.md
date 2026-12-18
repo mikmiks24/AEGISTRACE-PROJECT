@@ -13,9 +13,12 @@ The backend is the central server for:
 
 The database uses SQLite locally by default, or Supabase/Postgres when configured. Its
 core tables are `employees`, `terminals`, `assignments`, `inspection_records`,
-`visual_analyses`, and `transaction_records`. Terminal status is kept as a current
-snapshot; each receive, process, and release action is also saved separately in
-`transaction_records` for search and reporting.
+`visual_analyses`, `receive_logs`, `release_logs`, and `transaction_records`.
+Terminal status is kept as a current snapshot. Receive and release actions are
+stored in their dedicated log tables, while process actions remain in
+`transaction_records`; the transaction API combines these records for history
+and reporting. Older receive/release rows in `transaction_records` remain visible
+unless a matching dedicated log row already exists.
 
 ## Architecture
 

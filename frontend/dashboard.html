@@ -3963,7 +3963,7 @@
         const recRes = transactionRes
           .filter(t => t.task === "receive")
           .map(t => ({
-            source: "Transaction",
+            source: t.source || "Transaction",
             serial_number: t.terminal_id,
             terminal_model: t.terminal_model,
             brand: t.terminal_brand,
@@ -3981,7 +3981,7 @@
             terminal_model: t.terminal_model,
             brand: t.terminal_brand,
             released_by: t.staff_name,
-            destination: t.station,
+            destination: t.destination || t.station,
             released_at: t.ended_at,
             created_at: t.created_at,
             duration: t.duration_sec,
@@ -4471,16 +4471,22 @@
     async function editTransaction(button) {
       var row = recordById("transactions", button.dataset.id);
       if (!row) return;
-      var task = prompt("Task (receive, process, or release)", row.task);
-      if (task === null) return;
+      var isLogRecord = row.record_source === "receive_logs" || row.record_source === "release_logs";
+      var task = row.task;
+      if (!isLogRecord) {
+        task = prompt("Task (receive, process, or release)", row.task);
+        if (task === null) return;
+      }
       var staff = prompt("Staff name", row.staff_name);
       if (staff === null) return;
       var remarks = prompt("Remarks", row.remarks || "");
       if (remarks === null) return;
       try {
+        var changes = { staff_name: staff, remarks: remarks };
+        if (!isLogRecord) changes.task = task.toLowerCase();
         await apiRequest("/api/transactions/" + row.id, {
           method: "PATCH",
-          body: JSON.stringify({ task: task.toLowerCase(), staff_name: staff, remarks: remarks })
+          body: JSON.stringify(changes)
         });
         await refreshManagedRecords();
       } catch (error) { showToast("error", "Update failed", error.message); }

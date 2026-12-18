@@ -169,6 +169,8 @@ BACKUP_TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "inspection_records": ("id", "serial_number", "terminal_model", "brand", "inspection_task", "inspected_by", "remarks", "inspected_at", "evidence_path", "created_at"),
     "visual_analyses": ("id", "serial_number", "station_id", "source", "image_path", "model", "prompt", "result_text", "result_json", "recommended_status", "created_at"),
     "transaction_records": ("id", "terminal_id", "terminal_model", "terminal_brand", "staff_id", "staff_name", "staff_role", "station", "task", "remarks", "duration_sec", "items_checked", "items_total", "camera_scan_count", "checklist_json", "started_at", "ended_at", "created_at"),
+    "receive_logs": ("id", "legacy_transaction_id", "serial_number", "terminal_model", "brand", "received_by", "source", "station_id", "status", "received_at", "created_at"),
+    "release_logs": ("id", "legacy_transaction_id", "serial_number", "terminal_model", "brand", "released_by", "destination", "status", "released_at", "created_at"),
 }
 BACKUP_INSERT_ORDER = (
     "employees",
@@ -177,8 +179,12 @@ BACKUP_INSERT_ORDER = (
     "inspection_records",
     "visual_analyses",
     "transaction_records",
+    "receive_logs",
+    "release_logs",
 )
 BACKUP_DELETE_ORDER = (
+    "receive_logs",
+    "release_logs",
     "transaction_records",
     "assignments",
     "inspection_records",
@@ -1391,15 +1397,115 @@ def transaction_dict(row: Any) -> dict[str, Any]:
     return result
 
 
-@app.get("/api/transactions")
-def list_transactions(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
-    rows = [
+def log_transaction_dict(row: Any, task: str, connection) -> dict[str, Any]:
+    record = row_to_dict(row) or {}
+    transaction = None
+    if record.get("legacy_transaction_id") is not None:
+        transaction = connection.execute(
+            "SELECT * FROM transaction_records WHERE id = ?",
+            (record["legacy_transaction_id"],),
+        ).fetchone()
+    result = transaction_dict(transaction) if transaction else {}
+    result.update({
+        "id": f"{task}-{record['id']}",
+        "terminal_id": record["serial_number"],
+        "terminal_model": record["terminal_model"],
+        "terminal_brand": record["brand"],
+        "staff_role": result.get("staff_role") or "staff",
+        "task": task,
+        "remarks": record["status"],
+        "ended_at": record["received_at"] if task == "receive" else record["released_at"],
+        "created_at": record["created_at"],
+        "legacy_transaction_id": record.get("legacy_transaction_id"),
+        "record_source": "receive_logs" if task == "receive" else "release_logs",
+    })
+    if task == "receive":
+        result.update({
+            "staff_id": result.get("staff_id") or "",
+            "staff_name": record["received_by"],
+            "station": record.get("station_id") or "",
+            "started_at": result.get("started_at") or record["received_at"],
+            "source": record.get("source"),
+        })
+    else:
+        result.update({
+            "staff_id": result.get("staff_id") or "",
+            "staff_name": record["released_by"],
+            "station": record.get("destination") or "",
+            "started_at": result.get("started_at") or record["released_at"],
+            "destination": record.get("destination"),
+        })
+    result.setdefault("duration_sec", 0)
+    result.setdefault("items_checked", 0)
+    result.setdefault("items_total", 0)
+    result.setdefault("camera_scan_count", 0)
+    result.setdefault("checklist", [])
+    return result
+
+
+def transaction_records(connection) -> list[dict[str, Any]]:
+    records = [
         transaction_dict(row)
         for row in connection.execute(
-            "SELECT * FROM transaction_records ORDER BY datetime(ended_at) DESC, id DESC"
+            "SELECT * FROM transaction_records WHERE task NOT IN ('receive', 'release')"
         ).fetchall()
     ]
-    return filter_rows(rows, q)
+    receive_logs = [
+        log_transaction_dict(row, "receive", connection)
+        for row in connection.execute("SELECT * FROM receive_logs").fetchall()
+    ]
+    release_logs = [
+        log_transaction_dict(row, "release", connection)
+        for row in connection.execute("SELECT * FROM release_logs").fetchall()
+    ]
+    log_records = receive_logs + release_logs
+    log_keys = {
+        (
+            record["task"],
+            record["terminal_id"],
+            record["staff_name"],
+            record["ended_at"],
+        )
+        for record in log_records
+    }
+
+    legacy_records = [
+        transaction_dict(row)
+        for row in connection.execute(
+            "SELECT * FROM transaction_records WHERE task IN ('receive', 'release')"
+        ).fetchall()
+    ]
+    linked_ids = {
+        record["legacy_transaction_id"]
+        for record in [*receive_logs, *release_logs]
+        if record.get("legacy_transaction_id") is not None
+    }
+    for record in legacy_records:
+        if record["id"] in linked_ids:
+            continue
+        key = (
+            record["task"],
+            record["terminal_id"],
+            record["staff_name"],
+            record["ended_at"],
+        )
+        if key not in log_keys:
+            record["record_source"] = "transaction_records"
+            records.append(record)
+
+    records.extend(log_records)
+    records.sort(
+        key=lambda record: (str(record.get("ended_at") or ""), str(record.get("id") or "")),
+        reverse=True,
+    )
+    for record in records:
+        record.setdefault("record_source", "transaction_records")
+    return records
+
+
+@app.get("/api/transactions")
+def list_transactions(q: str | None = None, connection=Depends(get_db)) -> list[dict[str, Any]]:
+    return filter_rows(transaction_records(connection), q)
 
 
 @app.post("/api/transaction")
@@ -1446,7 +1552,7 @@ def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -
     started_at = to_local_iso(payload.started_at)
     ended_at = to_local_iso(payload.ended_at)
     now = utc_now()
-    cursor = connection.execute(
+    transaction_cursor = connection.execute(
         """
         INSERT INTO transaction_records (
             terminal_id, terminal_model, terminal_brand, staff_id, staff_name,
@@ -1475,6 +1581,53 @@ def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -
             now,
         ),
     )
+    if task == "receive":
+        log_cursor = connection.execute(
+            """
+            INSERT INTO receive_logs (
+                legacy_transaction_id, serial_number, terminal_model, brand,
+                received_by, source, station_id, status, received_at, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                transaction_cursor.lastrowid,
+                payload.terminal_id,
+                terminal_model,
+                payload.terminal_brand,
+                payload.staff_name,
+                None,
+                payload.station,
+                "Received",
+                ended_at,
+                now,
+            ),
+        )
+        record_id = f"receive-{log_cursor.lastrowid}"
+    elif task == "release":
+        log_cursor = connection.execute(
+            """
+            INSERT INTO release_logs (
+                legacy_transaction_id, serial_number, terminal_model, brand,
+                released_by, destination, status, released_at, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                transaction_cursor.lastrowid,
+                payload.terminal_id,
+                terminal_model,
+                payload.terminal_brand,
+                payload.staff_name,
+                payload.station,
+                "Released",
+                ended_at,
+                now,
+            ),
+        )
+        record_id = f"release-{log_cursor.lastrowid}"
+    else:
+        record_id = transaction_cursor.lastrowid
 
     if task == "process":
         remarks_outcome = "Completed"
@@ -1505,18 +1658,93 @@ def create_transaction(payload: TransactionCreate, connection=Depends(get_db)) -
         )
 
     connection.commit()
-    return {"status": "success", "synced": True, "id": cursor.lastrowid}
+    return {"status": "success", "synced": True, "id": record_id}
 
 
 @app.patch("/api/transactions/{transaction_id}")
 def update_transaction(
-    transaction_id: int,
+    transaction_id: str,
     payload: TransactionUpdate,
     connection=Depends(get_db),
 ) -> dict[str, Any]:
+    prefix, separator, raw_id = transaction_id.partition("-")
+    log_task = prefix if separator and prefix in {"receive", "release"} else None
+    if log_task:
+        if not raw_id.isdigit():
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        log_id = int(raw_id)
+        table = "receive_logs" if log_task == "receive" else "release_logs"
+        log_record = connection.execute(
+            f"SELECT * FROM {table} WHERE id = ?",
+            (log_id,),
+        ).fetchone()
+        if not log_record:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        values = payload.model_dump(exclude_unset=True)
+        if values.get("task") and values["task"] != log_task:
+            raise HTTPException(status_code=400, detail="Receive/release log task cannot be changed")
+        if "terminal_id" in values and not connection.execute(
+            "SELECT serial_number FROM terminals WHERE serial_number = ?",
+            (values["terminal_id"],),
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Terminal not found")
+        column_map = {
+            "terminal_id": "serial_number",
+            "terminal_model": "terminal_model",
+            "terminal_brand": "brand",
+            "staff_name": "received_by" if log_task == "receive" else "released_by",
+            "station": "station_id" if log_task == "receive" else "destination",
+            "remarks": "status",
+            "ended_at": "received_at" if log_task == "receive" else "released_at",
+        }
+        log_values = {
+            column_map[key]: value
+            for key, value in values.items()
+            if key in column_map
+        }
+        for timestamp_column in ("received_at", "released_at"):
+            if timestamp_column in log_values and log_values[timestamp_column]:
+                log_values[timestamp_column] = to_local_iso(log_values[timestamp_column])
+        if not log_values:
+            raise HTTPException(status_code=400, detail="No record fields were provided")
+        assignments = ", ".join(f"{column} = ?" for column in log_values)
+        connection.execute(
+            f"UPDATE {table} SET {assignments} WHERE id = ?",
+            (*log_values.values(), log_id),
+        )
+        legacy_id = log_record["legacy_transaction_id"]
+        if legacy_id is not None:
+            transaction_column_map = {
+                "terminal_id": "terminal_id",
+                "terminal_model": "terminal_model",
+                "terminal_brand": "terminal_brand",
+                "staff_name": "staff_name",
+                "station": "station",
+                "remarks": "remarks",
+                "ended_at": "ended_at",
+            }
+            transaction_values = {
+                transaction_column_map[key]: value
+                for key, value in values.items()
+                if key in transaction_column_map
+            }
+            update_row(
+                connection,
+                "transaction_records",
+                legacy_id,
+                transaction_values,
+                set(transaction_column_map.values()),
+            )
+        else:
+            connection.commit()
+        return {"status": "updated", "id": transaction_id}
+
+    if not transaction_id.isdigit():
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    numeric_id = int(transaction_id)
     if not connection.execute(
         "SELECT id FROM transaction_records WHERE id = ?",
-        (transaction_id,),
+        (numeric_id,),
     ).fetchone():
         raise HTTPException(status_code=404, detail="Transaction not found")
     values = payload.model_dump(exclude_unset=True)
@@ -1535,23 +1763,47 @@ def update_transaction(
     update_row(
         connection,
         "transaction_records",
-        transaction_id,
+        numeric_id,
         values,
         {"terminal_id", "terminal_model", "terminal_brand", "staff_id", "staff_name", "staff_role", "station", "task", "remarks", "duration_sec", "items_checked", "items_total", "camera_scan_count", "checklist_json", "started_at", "ended_at"},
     )
-    return {"status": "updated", "id": transaction_id}
+    return {"status": "updated", "id": numeric_id}
 
 
 @app.delete("/api/transactions/{transaction_id}")
-def delete_transaction(transaction_id: int, connection=Depends(get_db)) -> dict[str, Any]:
+def delete_transaction(transaction_id: str, connection=Depends(get_db)) -> dict[str, Any]:
+    prefix, separator, raw_id = transaction_id.partition("-")
+    if separator and prefix in {"receive", "release"}:
+        if not raw_id.isdigit():
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        log_id = int(raw_id)
+        table = "receive_logs" if prefix == "receive" else "release_logs"
+        log_record = connection.execute(
+            f"SELECT legacy_transaction_id FROM {table} WHERE id = ?",
+            (log_id,),
+        ).fetchone()
+        if not log_record:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        if log_record["legacy_transaction_id"] is not None:
+            connection.execute(
+                "DELETE FROM transaction_records WHERE id = ?",
+                (log_record["legacy_transaction_id"],),
+            )
+        connection.execute(f"DELETE FROM {table} WHERE id = ?", (log_id,))
+        connection.commit()
+        return {"status": "deleted", "id": transaction_id}
+
+    if not transaction_id.isdigit():
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    numeric_id = int(transaction_id)
     if not connection.execute(
         "SELECT id FROM transaction_records WHERE id = ?",
-        (transaction_id,),
+        (numeric_id,),
     ).fetchone():
         raise HTTPException(status_code=404, detail="Transaction not found")
-    connection.execute("DELETE FROM transaction_records WHERE id = ?", (transaction_id,))
+    connection.execute("DELETE FROM transaction_records WHERE id = ?", (numeric_id,))
     connection.commit()
-    return {"status": "deleted", "id": transaction_id}
+    return {"status": "deleted", "id": numeric_id}
 
 
 @app.get("/api/reports")
@@ -1579,14 +1831,14 @@ def get_report(
 
     start_text = start_date.isoformat()
     end_text = end_date.isoformat()
-    date_filter = "substr(ended_at, 1, 10) >= ? AND substr(ended_at, 1, 10) < ?"
     records = [
-        transaction_dict(row)
-        for row in connection.execute(
-            f"SELECT * FROM transaction_records WHERE {date_filter} ORDER BY datetime(ended_at), id",
-            (start_text, end_text),
-        ).fetchall()
+        record
+        for record in transaction_records(connection)
+        if start_text <= str(record.get("ended_at") or "")[:10] < end_text
     ]
+    records.sort(
+        key=lambda record: (str(record.get("ended_at") or ""), str(record.get("id") or ""))
+    )
     task_totals: dict[str, int] = {}
     staff_activity: dict[str, dict[str, Any]] = {}
     for record in records:
@@ -1654,7 +1906,8 @@ def restore_backup(
     unknown_tables = set(tables) - set(BACKUP_TABLE_COLUMNS)
     if unknown_tables:
         raise HTTPException(status_code=400, detail="Backup contains unsupported tables")
-    if set(tables) != set(BACKUP_TABLE_COLUMNS):
+    optional_tables = {"receive_logs", "release_logs"}
+    if set(BACKUP_TABLE_COLUMNS) - optional_tables - set(tables):
         raise HTTPException(status_code=400, detail="Backup is missing one or more required tables")
 
     normalized: dict[str, list[dict[str, Any]]] = {}
@@ -1666,6 +1919,8 @@ def restore_backup(
             if not row or set(row) - allowed_columns:
                 raise HTTPException(status_code=400, detail=f"Invalid columns in backup table {table}")
         normalized[table] = rows
+    for table in optional_tables:
+        normalized.setdefault(table, [])
 
     if mode == "replace":
         for table in BACKUP_DELETE_ORDER:
